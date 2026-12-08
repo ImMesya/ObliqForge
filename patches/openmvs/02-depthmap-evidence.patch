@@ -1,0 +1,68 @@
+diff --git a/libs/MVS/PatchMatchCUDA.cpp b/libs/MVS/PatchMatchCUDA.cpp
+index 8ed29fa..676188c 100644
+--- a/libs/MVS/PatchMatchCUDA.cpp
++++ b/libs/MVS/PatchMatchCUDA.cpp
+@@ -362,6 +362,14 @@ void PatchMatch::EstimateDepthMap(DepthData& depthData)
+ 		ASSERT(!depthData.viewsMap.empty());
+ 		RunCUDA(depthData.confMap.getData(), (uint32_t*)depthData.viewsMap.getData());
+ 		CUDA_CHECK(cudaGetLastError());
++		if (scaleNumber == 0) {
++			int device;
++			cudaDeviceProp properties;
++			CUDA_CHECK(cudaGetDevice(&device));
++			CUDA_CHECK(cudaGetDeviceProperties(&properties, device));
++			VERBOSE("OBLIQFORGE_DEPTHMAP device=cuda:%d image=%u name=%s",
++				device, depthData.images.front().GetID(), properties.name);
++		}
+ 		if (params.bLowResProcessed)
+ 			CUDA_CHECK(cudaFree(cudaLowDepths));
+ 
+diff --git a/libs/MVS/PatchMatchCUDA.cu b/libs/MVS/PatchMatchCUDA.cu
+index 9709120..b25fe70 100644
+--- a/libs/MVS/PatchMatchCUDA.cu
++++ b/libs/MVS/PatchMatchCUDA.cu
+@@ -595,25 +595,25 @@ __host__ void PatchMatch::RunCUDA(float* ptrCostMap, uint32_t* ptrViewsMap)
+ 	const dim3 gridSizeCheckerboard((width + BLOCK_W - 1) / BLOCK_W, ((height / 2) + BLOCK_H - 1) / BLOCK_H, 1);
+ 
+ 	InitializeScore<<<gridSizeFull, blockSize>>>(cudaTextureImages, cudaTextureDepths, cudaCameras, cudaDepthNormalEstimates, cudaLowDepths, cudaDepthNormalCosts, cudaRandStates, cudaSelectedViews, params);
+-	cudaDeviceSynchronize();
++	CUDA_CHECK(cudaDeviceSynchronize());
+ 
+ 	for (int iter = 0; iter < params.nEstimationIters; ++iter) {
+ 		BlackPixelProcess<<<gridSizeCheckerboard, blockSize>>>(cudaTextureImages, cudaTextureDepths, cudaCameras, cudaDepthNormalEstimates, cudaLowDepths, cudaDepthNormalCosts, cudaRandStates, cudaSelectedViews, params, iter);
+-		cudaDeviceSynchronize();
++		CUDA_CHECK(cudaDeviceSynchronize());
+ 		RedPixelProcess<<<gridSizeCheckerboard, blockSize>>>(cudaTextureImages, cudaTextureDepths, cudaCameras, cudaDepthNormalEstimates, cudaLowDepths, cudaDepthNormalCosts, cudaRandStates, cudaSelectedViews, params, iter);
+-		cudaDeviceSynchronize();
++		CUDA_CHECK(cudaDeviceSynchronize());
+ 	}
+ 
+ 	if (params.fThresholdKeepCost > 0)
+ 		FilterPlanes<<<gridSizeFull, blockSize>>>(cudaDepthNormalEstimates, cudaDepthNormalCosts, cudaSelectedViews, width, height, params);
+ 
+-	cudaMemcpy(depthNormalEstimates, cudaDepthNormalEstimates, sizeof(Point4) * width * height, cudaMemcpyDeviceToHost);
++	CUDA_CHECK(cudaMemcpy(depthNormalEstimates, cudaDepthNormalEstimates, sizeof(Point4) * width * height, cudaMemcpyDeviceToHost));
+ 	if (ptrCostMap)
+-		cudaMemcpy(ptrCostMap, cudaDepthNormalCosts, sizeof(float) * width * height, cudaMemcpyDeviceToHost);
++		CUDA_CHECK(cudaMemcpy(ptrCostMap, cudaDepthNormalCosts, sizeof(float) * width * height, cudaMemcpyDeviceToHost));
+ 	if (ptrViewsMap)
+-		cudaMemcpy(ptrViewsMap, cudaSelectedViews, sizeof(uint32_t) * width * height, cudaMemcpyDeviceToHost);
++		CUDA_CHECK(cudaMemcpy(ptrViewsMap, cudaSelectedViews, sizeof(uint32_t) * width * height, cudaMemcpyDeviceToHost));
+ 
+-	cudaDeviceSynchronize();
++	CUDA_CHECK(cudaDeviceSynchronize());
+ }
+ /*----------------------------------------------------------------*/
+ 
+diff --git a/libs/MVS/SceneDensify.cpp b/libs/MVS/SceneDensify.cpp
+index 4e4bcb4..6a9fc1c 100644
+--- a/libs/MVS/SceneDensify.cpp
++++ b/libs/MVS/SceneDensify.cpp
+@@ -695,6 +695,7 @@ bool DepthMapsData::EstimateDepthMap(IIndex idxImage, int nGeometricIter)
+ 			String::FormatString("estimated using %2u images", depthData.images.size()-1).c_str() :
+ 			String::FormatString("with image %3u estimated", depthData.images[1].GetID()).c_str(),
+ 		depthData.depthMap.cols, depthData.depthMap.rows, TD_TIMER_GET_FMT().c_str());
++	VERBOSE("OBLIQFORGE_DEPTHMAP device=cpu image=%u", depthData.images.front().GetID());
+ 	return true;
+ } // EstimateDepthMap
+ /*----------------------------------------------------------------*/

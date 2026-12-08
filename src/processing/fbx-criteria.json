@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "policy": "fbx-interchange-attributes-v1",
+  "base_criteria_sha256": "b02bf6c42fd115b0d8adb75fe23842a98ed75a5a0a1c5a4a571212351c72989d",
+  "scope": "Static export of an already frozen triangle surface, not reconstruction quality",
+  "roundtrip_bounds_diagonal_max": 0.00001,
+  "roundtrip_surface_p95_diagonal_max": 0.00001,
+  "direct_expected_position_diagonal_max": 0.000001,
+  "direct_expected_dimension_relative_max": 0.000001,
+  "corner_uv_absolute_max": 0.000001,
+  "corner_normal_l2_max": 0.0001,
+  "corner_tangent_l2_max": 0.0001,
+  "decoded_world_normal_angle_degrees_max": 0.1,
+  "triangle_count": "exact",
+  "winding": "preserved under declared positive determinant frame transformation",
+  "material_assignment": "exact per mapped triangle",
+  "handedness": "exact sign per mapped corner",
+  "scale_negative_controls": [100, 0.01],
+  "normal_negative_control": "Second green inversion must fail the decoded-direction gate",
+  "threshold_selection": "Declared before analytic export and main Buddha execution; immutable during qualification"
+}

@@ -1,0 +1,285 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:obliqforge:lod-set:v1",
+  "title": "ObliqForge portable LOD set v1",
+  "description": "Own portable separate-GLB/triangle-OBJ schema, not MSFT_lod. Runtime validates exact inventory, containment, hashes, ordered levels, bindings and actual geometry/map resources beyond this structural schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "obliqforge_lod_set"
+    },
+    "strategy": {
+      "const": "independent_rebake"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "prepared_artifact_id": {
+          "type": "string"
+        },
+        "prepared_manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source_quality": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "manifest_sha256",
+        "prepared_artifact_id",
+        "prepared_manifest_sha256",
+        "source_quality"
+      ],
+      "additionalProperties": false
+    },
+    "common_frame": {
+      "type": "object",
+      "properties": {
+        "bounds_min": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "bounds_max": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "export_transform": {
+          "type": "object",
+          "properties": {
+            "scale": {
+              "const": 1
+            },
+            "gltf_y_up": {
+              "const": true
+            },
+            "obj_coordinates": {
+              "const": "source XYZ"
+            }
+          },
+          "required": [
+            "scale",
+            "gltf_y_up",
+            "obj_coordinates"
+          ],
+          "additionalProperties": false
+        },
+        "physical_scale_known": {
+          "const": false
+        }
+      },
+      "required": [
+        "bounds_min",
+        "bounds_max",
+        "export_transform",
+        "physical_scale_known"
+      ],
+      "additionalProperties": false
+    },
+    "switching": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "const": "source_bbox_projected_height"
+        },
+        "thresholds": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "hysteresis": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.2
+        }
+      },
+      "required": [
+        "metric",
+        "thresholds",
+        "hysteresis"
+      ],
+      "additionalProperties": false
+    },
+    "levels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "requested_triangles": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "actual_triangles": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "geometry_vertices": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "render_vertices": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "texture_resolution": {
+            "type": "integer",
+            "minimum": 256
+          },
+          "quality_status": {
+            "enum": [
+              "passed",
+              "quality_limited"
+            ]
+          },
+          "quality": {
+            "type": "object"
+          },
+          "source_quality": {
+            "type": "object"
+          },
+          "artifact_id": {
+            "type": "string"
+          },
+          "source_manifest_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "paths": {
+            "type": "object",
+            "properties": {
+              "glb": {
+                "type": "string",
+                "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\:]+$"
+              },
+              "obj": {
+                "type": "string",
+                "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\:]+$"
+              }
+            },
+            "required": [
+              "glb",
+              "obj"
+            ],
+            "additionalProperties": false
+          },
+          "display": {
+            "type": "object"
+          },
+          "viewer_manifest": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\:]+$"
+          },
+          "viewer_manifest_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\:]+$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "uv": {
+            "type": "object"
+          },
+          "reuse": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "index",
+          "requested_triangles",
+          "actual_triangles",
+          "geometry_vertices",
+          "render_vertices",
+          "texture_resolution",
+          "quality_status",
+          "source_quality",
+          "artifact_id",
+          "source_manifest_sha256",
+          "paths",
+          "display",
+          "viewer_manifest",
+          "viewer_manifest_sha256",
+          "files"
+        ],
+        "additionalProperties": true
+      },
+      "minItems": 2,
+      "maxItems": 4
+    },
+    "attribution": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "comparison": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "strategy",
+    "source",
+    "common_frame",
+    "switching",
+    "levels",
+    "attribution"
+  ],
+  "additionalProperties": false
+}

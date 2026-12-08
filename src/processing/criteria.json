@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "profile": "processing-v1",
+  "scope": "Derivative error versus prepared source, not absolute reconstruction accuracy",
+  "sampling": {"seed": 72841, "samples_each_direction": 8192, "method": "fixed area-weighted triangles"},
+  "triangle_budget_relative_tolerance": 0.02,
+  "surface_p95_diagonal_max": 0.002,
+  "surface_sampled_max_diagonal_max": 0.015,
+  "uv_raster_resolution": 1024,
+  "uv_overlap_sample_fraction_max": 0.001,
+  "projection_samples": 8192,
+  "projection_hit_fraction_min": 0.985,
+  "normal_sample_p95_degrees_max": 25.0,
+  "cpu_gpu_color_mean_abs_max": 0.02,
+  "cpu_gpu_normal_mean_abs_max": 0.03,
+  "cpu_gpu_ao_mean_abs_max": 0.06,
+  "roundtrip_surface_p95_diagonal_max": 0.00001,
+  "roundtrip_bounds_diagonal_max": 0.00001
+}

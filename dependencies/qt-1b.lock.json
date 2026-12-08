@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "version": "6.8.5",
+  "compiler": "MSVC 19.44.35229 x64",
+  "sdk": "10.0.26100.0",
+  "modules": [
+    {
+      "name": "qtbase",
+      "url": "https://download.qt.io/archive/qt/6.8/6.8.5/submodules/qtbase-everywhere-opensource-src-6.8.5.tar.xz",
+      "sha256": "fc95010e94d8b1ec342eda9281fd278d5f096cf9ad8f1a0adfba9575438b0abc",
+      "license": "LGPL-3.0/GPL terms per module and file, retain upstream notices"
+    },
+    {
+      "name": "qtwebsockets",
+      "url": "https://download.qt.io/archive/qt/6.8/6.8.5/submodules/qtwebsockets-everywhere-opensource-src-6.8.5.tar.xz",
+      "sha256": "18babfa2b54d2cce5b34f61155ead5d7f3e20ebe685be93e15e776fed3a3781c",
+      "license": "LGPL-3.0/GPL terms per module and file, retain upstream notices"
+    },
+    {
+      "name": "qtshadertools",
+      "url": "https://download.qt.io/archive/qt/6.8/6.8.5/submodules/qtshadertools-everywhere-opensource-src-6.8.5.tar.xz",
+      "sha256": "6efd0f6a1049530923a95e3c420c185ff7e487b814d672115726b29570750f24",
+      "license": "LGPL-3.0/GPL terms per module and file, retain upstream notices"
+    },
+    {
+      "name": "qtdeclarative",
+      "url": "https://download.qt.io/archive/qt/6.8/6.8.5/submodules/qtdeclarative-everywhere-opensource-src-6.8.5.tar.xz",
+      "sha256": "7173e8d620a5d4da9c9a3f42a8795bea883b2d2841092925d9e8bd5d6a187461",
+      "license": "LGPL-3.0/GPL terms per module and file, retain upstream notices"
+    },
+    {
+      "name": "qtquicktimeline",
+      "url": "https://download.qt.io/archive/qt/6.8/6.8.5/submodules/qtquicktimeline-everywhere-opensource-src-6.8.5.tar.xz",
+      "sha256": "758395707844463d90c67e34eeb996ea51155b4add48fcd5c4ed5d8092d0d84b",
+      "license": "LGPL-3.0/GPL terms per module and file, retain upstream notices"
+    },
+    {
+      "name": "qtquick3d",
+      "url": "https://download.qt.io/archive/qt/6.8/6.8.5/submodules/qtquick3d-everywhere-opensource-src-6.8.5.tar.xz",
+      "sha256": "04aa17ba5a4e2e9ac49184438b99ebe576d0b7b5f8ea3e8d1a3dfc784a1ffffe",
+      "license": "GPL-3.0-only or commercial, retain module and third-party notices"
+    }
+  ]
+}

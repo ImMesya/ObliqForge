@@ -1,0 +1,24 @@
+# ObliqForge dependencies
+
+The application code uses AGPL-3.0-or-later. The CC BY 4.0 Buddha photographs have their own license and attribution in dependencies/fixture-buddha-LICENSE.md and dependencies/fixture-buddha.json. No photographs or external executable files are part of the source tree.
+
+| Component | Receipt and license information |
+| --- | --- |
+| COLMAP 3.12.6 | BSD-3-Clause upstream code. See dependencies/notices/COLMAP-COPYING.txt. Build without CUDA, OpenGL, GUI, LSD or download support. CPU SIFT uses VLFeat. The patch in patches/colmap-cpu.patch excludes the SiftGPU/LSD header trees from installation. The upstream build already excludes their binary targets in this configuration. |
+| OpenMVS 2.4.0 | AGPL-3.0-or-later source with additional attribution notices. Use the Boost graph implementation; exclude upstream research-only IBFS from compiled code, installed headers and app packages. See patches/openmvs and dependencies/openmvs for build details and upstream notices. |
+| Qt Base 6.8.5 | Build the Qt Core shared library from the Qt Project's publicly released source. Use the applicable LGPLv3/GPL open-source terms for each module. The source archive's LICENSES, third-party notices and qt_attribution.json files must accompany preparation of a redistributable Qt bundle. |
+| Blender 5.2.3 LTS | The upstream program as a whole is GPLv3. The harness launches a separately installed application. The extension and bundled library licenses belong to the Blender distribution. |
+| Native dependencies | Exact conda-forge artifacts and their publisher license fields are in dependencies/colmap-packages.json and dependencies/openmvs. Keep each package's info/licenses and original notices. PoseLib is fetched at the revision and SHA-256 in scripts/colmap.ps1. BLAS, SuiteSparse, Boost, FreeImage, VCGLib, CGAL and their dependencies require individual notice review. |
+| Development tools | CMake BSD-3-Clause, Ninja Apache-2.0, micromamba BSD-3-Clause. NVIDIA CUDA, MSVC and their runtime libraries are subject to the corresponding NVIDIA and Microsoft terms. |
+
+This iteration prepares separate local builds. External packages and their DLLs have no release redistributability determination here. A public binary release requires an inventory of the exact shipped files, original notices, corresponding source and build recipes. Keep the research-only components outside any distributed source bundle as well.
+
+Iteration 1B preserves every qualified 1A engine version, build exclusion and patch. Additional Qt modules are built separately at the same 6.8.5 version: Qt Base (Gui/Sql/Network/Concurrent), WebSockets, Shader Tools, Declarative, Quick Timeline and Quick 3D. Their exact source archives and hashes are in dependencies/qt-1b.lock.json. Quick 3D is GPLv3 under its open-source option, not LGPL; the remaining modules and embedded third-party files retain their individual terms. The local source trees retain LICENSES and attribution metadata, and the Qt install includes generated SPDX SBOM files. See [Qt Quick 3D licensing](https://doc.qt.io/qt-6.8/qtquick3d-index.html#licenses-and-attributions) and [Qt WebSockets licensing](https://doc.qt.io/qt-6.8/qtwebsockets-index.html#licenses).
+
+The standard portable build stages Qt libraries, plug-ins, and QML modules, plus MSVC runtime DLLs on Windows. It includes the Qt module license texts and source lock. Before distributing the archive, assemble the attributions for the third-party code in the shipped Qt build, review the Windows runtime redistribution terms, and provide access to the corresponding source and build recipes for the copyleft components. [Qt third-party attributions](https://doc.qt.io/qt-6.8/licenses-used-in-qt.html) · [GNU GPL source distribution FAQ](https://www.gnu.org/licenses/gpl-faq.html#DistributeExtendedBinary).
+
+The optional MCP bridge uses the official Python SDK mcp 2.3.0 (MIT), websockets 17.4 (BSD-3-Clause), and their exact transitive wheels in dependencies/mcp-win64-py312.json and mcp-requirements.txt. Python 3.12.5 is separately installed under the PSF terms. Package metadata/license files remain in the isolated .local/mcp/venv and wheel cache. The lock records publisher license metadata; it is not a blanket license for redistribution of every wheel. No global Python packages are changed.
+
+The procedural test fixtures use images rendered by repository scripts. The Buddha photographs come from the separately licensed dataset.
+
+[COLMAP license](https://github.com/colmap/colmap/blob/3.12.6/COPYING.txt) · [OpenMVS license inventory](https://github.com/cdcseacave/openMVS/blob/v2.4.0/COPYRIGHT.md) · [Qt terms](https://doc.qt.io/qt-6.8/licensing.html) · [Blender 5.2.3](https://github.com/blender/blender/blob/v5.2.3/README.md#license) · [Buddha Dataset v1.0](https://doi.org/10.5281/zenodo.1203283).

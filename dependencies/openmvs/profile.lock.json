@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "platform": "windows-x64",
+  "upstream_version": "2.4.0",
+  "sources": [
+    {
+      "folder": "src",
+      "url": "https://github.com/cdcseacave/openMVS.git",
+      "tag": "v2.4.0",
+      "commit": "58117204c86bbb11a0b25b26a8987676cf11274d",
+      "archive_sha256": "dcacfbd320b12dbc97ec05f6289f71e4ef084f54a2f39136e8bc0d6a0f24682e",
+      "license": "AGPL-3.0-or-later with additional notice retention terms",
+      "notices": "LICENSE and COPYRIGHT.md"
+    },
+    {
+      "folder": "vcg",
+      "url": "https://github.com/cnr-isti-vclab/vcglib.git",
+      "tag": "2025.07",
+      "commit": "c94ef4e12e9ea3ae986d9af91005be8328d13719",
+      "archive_sha256": "256dc102a2a55bb7362181871674c4561e2964e82545838a4efb7312547d4a51",
+      "license": "GPL as specified per file (including GPL-2.0-or-later); repository ships GPLv3 text",
+      "notices": "LICENSE.txt and file-specific notices"
+    }
+  ],
+  "micromamba": {
+    "version": "2.10.0-0",
+    "url": "https://conda.anaconda.org/conda-forge/win-64/micromamba-2.10.0-0.tar.bz2",
+    "sha256": "6283f25f8142606d86e81a43c7103b5d4f1d5c2027e3f9d7326eff23b33930d8",
+    "license": "BSD-3-Clause"
+  },
+  "patches": [
+    {
+      "name": "01-boost-graph.patch",
+      "sha256": "45b956eaaea355da349fbf5ec515d97c5f39b8d741606e291e95c2689644305c"
+    },
+    {
+      "name": "02-depthmap-evidence.patch",
+      "sha256": "df245dea9f1818e872b5c20e90c51f9d674626086eac004e7bdbc4121311688e"
+    },
+    {
+      "name": "03-seam-color-sampler.patch",
+      "sha256": "19b0baeb4694f41b99d1a4cf72cb66a1e552e17dea2d3c51f7bf06f75b9a4a9e",
+      "upstream": "https://github.com/cdcseacave/openMVS/commit/eeedab7acceae48a92ddf44eaf4eb6ffe2fef14d"
+    }
+  ],
+  "patched_files": [
+    {
+      "name": "libs/MVS/PatchMatchCUDA.cpp",
+      "sha256": "1ffafe0727dc19b58db192ddd8ab3c25486db5e85126b8061b09c430c071fe12"
+    },
+    {
+      "name": "libs/MVS/PatchMatchCUDA.cu",
+      "sha256": "2af9fee268a44c798e35316637957fb9f90d16fd546bbcc6a11822db5b862756"
+    },
+    {
+      "name": "libs/MVS/SceneDensify.cpp",
+      "sha256": "a8abcedff37c15bc77fe8a57ed8b27c275642e92f8ff0fd9d1c22cc4fe4a51c7"
+    },
+    {
+      "name": "libs/MVS/SceneReconstruct.cpp",
+      "sha256": "f7030f190fc9c88ac3fb628e7ebb219e497f19241b6ccbe799ff1b09d6d49ccc"
+    },
+    {
+      "name": "libs/Math/CMakeLists.txt",
+      "sha256": "ae33c521782f11deeeed251fa228b8d7c964aee942074cb3624d4f0174189898"
+    },
+    {
+      "name": "libs/Common/Types.inl",
+      "sha256": "2001d3ce246de1eb8d27d8c19b5edf49351f4822b27eb8b84cc4c4f62edd7290"
+    },
+    {
+      "name": "libs/MVS/SceneTexture.cpp",
+      "sha256": "59b4300fc366848b5a6a36bf9812af3198d216d64259a70b9f7ef287392c1aeb"
+    }
+  ],
+  "toolchain": {
+    "compiler": "MSVC 19.50.35739.0 x64",
+    "vc_tools": "14.50.35717",
+    "cmake": "3.31.8",
+    "ninja": "1.13.2",
+    "cuda": "13.2.0 redistributed toolchain",
+    "nvcc": "13.2.51",
+    "cuda_architecture": "86",
+    "cpu_backend": "OpenMVS CPU PatchMatch",
+    "cuda_backend": "OpenMVS CUDA PatchMatch",
+    "mesher": "OpenMVS with Boost Graph",
+    "configuration": "Release",
+    "openmp": true,
+    "ipo": false,
+    "openmvs_python": false,
+    "openmvs_viewer": false,
+    "openmvs_breakpad": false,
+    "openmvs_ceres": false
+  }
+}

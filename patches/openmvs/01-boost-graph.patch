@@ -1,0 +1,59 @@
+diff --git a/libs/MVS/SceneReconstruct.cpp b/libs/MVS/SceneReconstruct.cpp
+index 0b5e44e..a6d46ae 100644
+--- a/libs/MVS/SceneReconstruct.cpp
++++ b/libs/MVS/SceneReconstruct.cpp
+@@ -57,7 +57,7 @@ using namespace MVS;
+ 
+ // uncomment to use IBFS algorithm for max-flow
+ // (faster, but not clear license policy)
+-#define DELAUNAY_MAXFLOW_IBFS
++// This distribution uses the Boost Graph implementation below.
+ 
+ #pragma push_macro("VERBOSE")
+ #undef VERBOSE
+@@ -143,6 +143,7 @@ public:
+ 			edge_descriptor e(boost::add_edge(S, n, graph).first);
+ 			edge_descriptor er(boost::add_edge(n, S, graph).first);
+ 			graph[e].capacity = source;
++			graph[er].capacity = 0;
+ 			graph[e].reverse = er;
+ 			graph[er].reverse = e;
+ 		}
+@@ -150,6 +151,7 @@ public:
+ 			edge_descriptor e(boost::add_edge(n, T, graph).first);
+ 			edge_descriptor er(boost::add_edge(T, n, graph).first);
+ 			graph[e].capacity = sink;
++			graph[er].capacity = 0;
+ 			graph[e].reverse = er;
+ 			graph[er].reverse = e;
+ 		}
+diff --git a/libs/Math/CMakeLists.txt b/libs/Math/CMakeLists.txt
+index 3958042..e3bdb99 100644
+--- a/libs/Math/CMakeLists.txt
++++ b/libs/Math/CMakeLists.txt
+@@ -4,9 +4,6 @@ INCLUDE_DIRECTORIES(".")
+ FILE(GLOB LIBRARY_FILES_C "*.cpp")
+ FILE(GLOB LIBRARY_FILES_H "*.h" "*.inl")
+ 
+-FILE(GLOB IBFS_LIBRARY_FILES_C "IBFS/*.cpp")
+-FILE(GLOB IBFS_LIBRARY_FILES_H "IBFS/*.h" "IBFS/*.inl")
+-SOURCE_GROUP("IBFS" FILES ${IBFS_LIBRARY_FILES_C} ${IBFS_LIBRARY_FILES_H})
+ 
+ FILE(GLOB LMFit_LIBRARY_FILES_C "LMFit/*.cpp")
+ FILE(GLOB LMFit_LIBRARY_FILES_H "LMFit/*.h" "LMFit/*.inl")
+@@ -14,7 +11,6 @@ SOURCE_GROUP("LMFit" FILES ${LMFit_LIBRARY_FILES_C} ${LMFit_LIBRARY_FILES_H})
+ 
+ cxx_library_with_type(Math "Libs" "" "${cxx_default}"
+ 	${LIBRARY_FILES_C} ${LIBRARY_FILES_H}
+-	${IBFS_LIBRARY_FILES_C} ${IBFS_LIBRARY_FILES_H}
+ 	${LMFit_LIBRARY_FILES_C} ${LMFit_LIBRARY_FILES_H}
+ )
+ 
+@@ -28,7 +24,6 @@ TARGET_LINK_LIBRARIES(Math PUBLIC Common)
+ 
+ # Install
+ INSTALL(FILES ${LIBRARY_FILES_H} DESTINATION "${INSTALL_INCLUDE_DIR}/Math")
+-INSTALL(FILES ${IBFS_LIBRARY_FILES_H} DESTINATION "${INSTALL_INCLUDE_DIR}/Math/IBFS")
+ INSTALL(FILES ${LMFit_LIBRARY_FILES_H} DESTINATION "${INSTALL_INCLUDE_DIR}/Math/LMFit")
+ INSTALL(TARGETS Math
+ 	EXPORT OpenMVSTargets

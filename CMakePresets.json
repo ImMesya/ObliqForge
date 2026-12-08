@@ -1,0 +1,219 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "win-x64",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_PREFIX_PATH": "${sourceDir}/.local/qt/install"
+      }
+    },
+    {
+      "name": "win-1b",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build-1b",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_PREFIX_PATH": "${sourceDir}/.local/qt-1b/install",
+        "OBLIQ_BUILD_RUNTIME": "ON"
+      }
+    },
+    {
+      "binaryDir": "${sourceDir}/out/build-1b1",
+      "inherits": "win-1b",
+      "name": "win-1b1"
+    },
+    {
+      "name": "win-2",
+      "inherits": "win-1b",
+      "binaryDir": "${sourceDir}/out/build-2"
+    },
+    {
+      "name": "win-2.1",
+      "inherits": "win-1b",
+      "binaryDir": "${sourceDir}/out/build-2.1"
+    },
+    {
+      "name": "win-3A",
+      "inherits": "win-1b",
+      "binaryDir": "${sourceDir}/out/build-3A"
+    },
+    {
+      "name": "win-3A1",
+      "inherits": "win-3A",
+      "binaryDir": "${sourceDir}/out/build-3A1"
+    },
+    {
+      "name": "win-3B",
+      "inherits": "win-3A1",
+      "binaryDir": "${sourceDir}/out/build-3B"
+    },
+    {
+      "name": "win-3B1",
+      "inherits": "win-3A1",
+      "binaryDir": "${sourceDir}/out/build-3B1"
+    },
+    {
+      "name": "win-3C",
+      "inherits": "win-3A1",
+      "binaryDir": "${sourceDir}/out/build-3C"
+    },
+    {
+      "name": "win-3D",
+      "inherits": "win-3A1",
+      "binaryDir": "${sourceDir}/out/build-3D"
+    },
+    {
+      "name": "win-blender-settings",
+      "inherits": "win-3D",
+      "binaryDir": "${sourceDir}/out/build-blender-settings"
+    },
+    {"name": "win-guided", "inherits": "win-blender-settings", "binaryDir": "${sourceDir}/out/build-guided"},
+    {"name": "win-studio", "inherits": "win-guided", "binaryDir": "${sourceDir}/out/build-studio"},
+    {
+      "name": "release-x64",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/release-${hostSystemName}-x64",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "OBLIQ_BUILD_RUNTIME": "ON",
+        "OBLIQ_BUILD_DESKTOP": "ON",
+        "OBLIQFORGE_PORTABLE_RELEASE": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {"name": "release-x64", "configurePreset": "release-x64", "targets": ["obliqforge", "obliqforge-worker", "obliqforge-cli", "obliqforge-reconstruct", "obliqforge-update-test"]},
+    {"name": "win-studio", "configurePreset": "win-studio"},
+    {"name": "win-guided", "configurePreset": "win-guided"},
+    {"name": "win-blender-settings", "configurePreset": "win-blender-settings"},
+    {
+      "name": "win-x64",
+      "configurePreset": "win-x64"
+    },
+    {
+      "name": "win-1b",
+      "configurePreset": "win-1b"
+    },
+    {
+      "name": "win-1b1",
+      "configurePreset": "win-1b1"
+    },
+    {
+      "name": "win-2",
+      "configurePreset": "win-2"
+    },
+    {
+      "name": "win-2.1",
+      "configurePreset": "win-2.1"
+    },
+    {
+      "name": "win-3A",
+      "configurePreset": "win-3A"
+    },
+    {
+      "name": "win-3A1",
+      "configurePreset": "win-3A1"
+    },
+    {
+      "configurePreset": "win-3B",
+      "name": "win-3B"
+    },
+    {
+      "configurePreset": "win-3B1",
+      "name": "win-3B1"
+    },
+    {
+      "configurePreset": "win-3C",
+      "name": "win-3C"
+    },
+    {
+      "name": "win-3D",
+      "configurePreset": "win-3D"
+    }
+  ],
+  "testPresets": [
+    {"name": "win-studio", "configurePreset": "win-studio", "output": {"outputOnFailure": true}},
+    {"name": "win-guided", "configurePreset": "win-guided"},
+    {"name": "win-blender-settings", "configurePreset": "win-blender-settings"},
+    {
+      "name": "win-x64",
+      "configurePreset": "win-x64",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-1b",
+      "configurePreset": "win-1b",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "configurePreset": "win-1b1",
+      "output": {
+        "outputOnFailure": true
+      },
+      "name": "win-1b1"
+    },
+    {
+      "name": "win-2",
+      "configurePreset": "win-2",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-2.1",
+      "configurePreset": "win-2.1",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-3A",
+      "configurePreset": "win-3A",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-3A1",
+      "configurePreset": "win-3A1",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-3B",
+      "configurePreset": "win-3B",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-3B1",
+      "configurePreset": "win-3B1",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-3C",
+      "configurePreset": "win-3C",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-3D",
+      "configurePreset": "win-3D",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

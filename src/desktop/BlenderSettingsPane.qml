@@ -1,0 +1,68 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: pane
+    spacing: 4
+    FileDialog {
+        id: blenderFile
+        objectName: "blenderFilePicker"
+        title: qsTr("Choose Blender executable")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [Qt.platform.os === "windows" ? "Blender (blender.exe)" : "Blender (blender)"]
+        onAccepted: controller.chooseBlender(selectedFile.toString())
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        Label {
+            Layout.preferredWidth: 88
+            text: qsTr("Blender")
+            font.weight: Font.DemiBold
+        }
+        TextField {
+            id: path
+            objectName: "blenderLocationPath"
+            implicitHeight: 32
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            readOnly: true
+            selectByMouse: true
+            text: controller.blenderLocation.path || ""
+            ToolTip.visible: path.hovered && !!text
+            ToolTip.text: text
+        }
+        Button {
+            implicitHeight: 32
+            text: qsTr("Browse…")
+            onClicked: blenderFile.open()
+        }
+    }
+    Label {
+        Layout.leftMargin: 96
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        color: palette.placeholderText
+        font.pointSize: 9.5
+        text: !controller.blenderLocation.expected_version ? qsTr("Build not reported") : controller.blenderLocation.expected_version + " · " + (controller.blenderLocation.executable_verified ? qsTr("Executable verified") : qsTr("Executable unavailable")) + " · " + (controller.blenderLocation.fbx_modules_verified ? qsTr("FBX modules verified") : qsTr("FBX modules unavailable"))
+    }
+    Label {
+        Layout.leftMargin: 96
+        Layout.fillWidth: true
+        wrapMode: Text.WrapAnywhere
+        color: palette.link
+        text: controller.blenderLocation.message || ""
+        visible: !!text
+    }
+    Button {
+        objectName: "resetBlenderLocation"
+        Layout.leftMargin: 96
+        visible: !!controller.blenderLocation.custom
+        implicitHeight: 28
+        flat: true
+        text: qsTr("Use runtime default")
+        onClicked: controller.chooseBlender("")
+    }
+}
