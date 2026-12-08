@@ -450,8 +450,10 @@ void Controller::readJobEvidence(const QString &job){
 
 void Controller::inspectBlenderLocation() {
     try {
-        const auto selection=selectedBlender(runtime_);
-        blenderLocation_=blenderLocationInfo(readJson(blenderConfigPath_),selection).toVariantMap();
+        const auto preference=blenderSelection(runtime_);
+        const auto path=preference["path"].toString();
+        const auto config=readJson(blenderConfigPath_);
+        blenderLocation_=blenderLocationInfo(config,path,preference).toVariantMap();
     } catch(const std::exception &e) {
         blenderLocation_={{"message",QString::fromUtf8(e.what())}};
     }

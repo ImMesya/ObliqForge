@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
             awaitSetup(setup);
             check(setup.phase()=="ready", setup.error());
             const auto selection=selectedBlender(runtime);
-            const auto effective=configWithBlenderLocation(minimal,runtime,selection);
+            const auto effective=configWithBlenderLocation(minimal,runtime,blenderSelection(runtime));
             check(!selection.isEmpty() && referenceBlender(effective)["path"]==selection
                   && !effective.contains("processing"),"Fresh runtime must bind Blender to reference views only");
             check(blenderLocationInfo(minimal,selection)["executable_verified"].toBool(),"Saved selection failed verification");

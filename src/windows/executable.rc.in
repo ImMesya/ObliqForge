@@ -1,0 +1,32 @@
+#include <winver.h>
+
+LANGUAGE 9, 1
+
+1 ICON "@OBLIQ_APP_ICON@"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "@OBLIQ_FILE_DESCRIPTION@"
+            VALUE "FileVersion", "@PROJECT_VERSION@.0"
+            VALUE "LegalCopyright", "Copyright (C) ObliqForge contributors"
+            VALUE "OriginalFilename", "@OBLIQ_EXECUTABLE_NAME@"
+            VALUE "ProductName", "ObliqForge"
+            VALUE "ProductVersion", "@PROJECT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

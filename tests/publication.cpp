@@ -1,6 +1,10 @@
 #include "../src/runtime/job_runner.h"
 #include "../src/runtime/artifact_integrity.h"
 #include <QImage>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <thread>
+#endif
 
 int main(int argc,char **argv) {
     QCoreApplication app(argc,argv);
@@ -9,6 +13,24 @@ int main(int argc,char **argv) {
         const auto root=QFileInfo(app.arguments()[1]).absoluteFilePath();
         check(!QFileInfo::exists(root)&&QDir().mkpath(root),"Test root must be new");
         QJsonArray results;
+#ifdef Q_OS_WIN
+        {
+            const auto pending=root+"/locked-pending", ready=root+"/locked-ready";
+            check(QDir().mkpath(pending),"Cannot create the locked publication fixture");
+            const auto file=pending+"/manifest.json";
+            writeJson(file,{{"fixture","locked while publishing"}});
+            const auto expected=sha256(file);
+            const auto native=QDir::toNativeSeparators(file);
+            const auto held=CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()),GENERIC_READ,
+                FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+            check(held!=INVALID_HANDLE_VALUE,"Cannot open the publication fixture");
+            const std::jthread unlock([held] { QThread::msleep(450); CloseHandle(held); });
+            const auto rename=renameDirectorySameVolume(pending,ready);
+            check(rename["rename_attempts"].toInt()>1 && !QFileInfo::exists(pending)
+                && sha256(ready+"/manifest.json")==expected,"Locked publication did not recover with the same file");
+            results.append(QJsonObject{{"case","transient_windows_file_lock"},{"passed",true}});
+        }
+#endif
         for(const QString scenario:{"orphan-pending","row-before-rename","renamed-before-commit",
                 "cancel-before-commit","corrupt-ready","escaped-file","database-identity"}) {
             const auto project=root+"/"+scenario;

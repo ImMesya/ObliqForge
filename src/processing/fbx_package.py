@@ -19,7 +19,7 @@ def public_strings(value):
 
 
 def package_fbx_bundle(request, out):
-    execution=activate();source=Path(request['source_directory']);anchor=read(source/'SHA256SUMS.json')
+    execution=activate(request.get('blender_binding'));source=Path(request['source_directory']);anchor=read(source/'SHA256SUMS.json')
     require(anchor.get('schema_version')==1 and isinstance(anchor.get('files'),dict),'FBX_PACKAGE_INVENTORY_SCHEMA')
     actual=inventory(source);expected=anchor['files']
     require(set(actual)==set(expected)|{'SHA256SUMS.json'},'FBX_PACKAGE_MEMBER_SET_CHANGED')

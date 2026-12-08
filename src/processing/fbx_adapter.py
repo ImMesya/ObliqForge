@@ -16,13 +16,7 @@ from fbx_io import surface, transformed, statistics, export_native, raw_fbx, com
 from fbx_textures import invert_green, sample_normals, normal_pixel_contract, png_pixels, opaque_color_copy
 from fbx_viewer import preserve_basis, measure_native_basis, export_float_viewer, POLICY as VIEWER_BASIS_POLICY
 
-MODULES = {
-    'io_scene_fbx': 'b7a2c06c11267ff9baaeb30ebc6add17b044d27f754340f17345dc78d74db336',
-    'io_scene_fbx.export_fbx_bin': '8fd324e4ee0d25cc89cd53507b0f93c057b17b699601ac90f81085d5be09e44a',
-    'io_scene_fbx.import_fbx': '262127c8e6af3e748d696d81070366f39e449aa73e6bc1d9463092b5cbf86741',
-    'io_scene_fbx.parse_fbx': '96fe3f11b5c9b2950d9c434857e3b0db1a1b558510e2ad360b767643a69c2047',
-    'io_scene_fbx.fbx_utils': '66a15d79d5eaf490176b439f22fb01963efcd46e06702eff224a84135e636fb3',
-    'bpy_extras.io_utils': 'e744e3ab61bcf1aff3f119d5e38fadb5a22aea53c60179b322270f97e0ab55af'}
+BUILD_REGISTRY = Path(__file__).with_name('blender-builds.json')
 
 
 def read(path):
@@ -37,16 +31,34 @@ def inventory(directory):
     return {path.relative_to(directory).as_posix(): digest(path) for path in sorted(Path(directory).rglob('*')) if path.is_file()}
 
 
-def activate():
+def activate(binding=None):
     arguments = sys.argv[:sys.argv.index('--')] if '--' in sys.argv else sys.argv
     require(arguments.count('--threads') == 1 and arguments[arguments.index('--threads')+1] == '1', 'FBX_SERIAL_NATIVE_MIKK_REQUIRED')
+    binary = Path(bpy.app.binary_path).resolve()
+    binary_sha256 = digest(binary)
+    version = '.'.join(str(part) for part in bpy.app.version)
+    build_hash = bpy.app.build_hash.decode()
+    registry = read(BUILD_REGISTRY)
+    if binding is None:
+        build = registry.get(binary_sha256)
+        require(build and build['version'] == version and build['build_hash'] == build_hash, 'FBX_BLENDER_BUILD_UNVERIFIED')
+        modules = {name:{**spec, 'path':binary.parent/spec['path']} for name,spec in build['fbx_modules'].items()}
+    else:
+        require(binding['sha256'] == binary_sha256, 'FBX_PINNED_BLENDER_CHANGED')
+        modules = binding['modules']
+        require(modules.keys() == next(iter(registry.values()))['fbx_modules'].keys(), 'FBX_PINNED_MODULE_LIST_CHANGED')
+    for name, module in modules.items():
+        path = Path(module['path']).resolve()
+        require(path.is_relative_to(binary.parent) and digest(path) == module['sha256'], 'FBX_INSTALLED_MODULE_CHANGED: '+name)
     addon_utils.enable('io_scene_fbx', default_set=False, persistent=False)
-    for name, expected in MODULES.items():
-        require(digest(importlib.import_module(name).__file__) == expected, 'FBX_INSTALLED_MODULE_CHANGED: '+name)
+    for name, module in modules.items():
+        require(Path(importlib.import_module(name).__file__).resolve() == Path(module['path']).resolve(),
+                'FBX_MODULE_PATH_CHANGED: '+name)
     require(bpy.ops.export_scene.fbx.get_rna_type() and bpy.ops.import_scene.fbx.get_rna_type(), 'FBX_CAPABILITY_UNAVAILABLE')
     return {'policy': 'serial-native-mikk-v1', 'native_task_threads': 1, 'device': 'cpu',
-            'exporter': 'export_scene.fbx', 'importer': 'import_scene.fbx', 'module_sha256': MODULES,
-            'blender': bpy.app.version_string, 'build_hash': bpy.app.build_hash.decode()}
+            'exporter': 'export_scene.fbx', 'importer': 'import_scene.fbx',
+            'module_sha256': {name: module['sha256'] for name, module in modules.items()},
+            'blender': bpy.app.version_string, 'build_hash': build_hash, 'binary_sha256': binary_sha256}
 
 
 def load_source(request):
@@ -137,7 +149,7 @@ def make_materials(obj, portable, materials, viewer=False):
 
 
 def export_fbx(request, out):
-    execution=activate();profile,transform=resolve(request['params']);criteria=read(CRITERIA_PATH)
+    execution=activate(request.get('blender_binding'));profile,transform=resolve(request['params']);criteria=read(CRITERIA_PATH)
     obj,previous,manifest,binding=load_source(request);source=surface(obj)
     opaque_source=[]
     for index,slot in enumerate(obj.material_slots):
@@ -188,7 +200,7 @@ def export_fbx(request, out):
     meter_matrix=np.eye(4);meter_matrix[:3,:3]=np.asarray(transform['source_to_blender_rotation'])*transform['meters_per_source_unit']*transform['uniform_scale']
     source_meters=transformed(source,meter_matrix)
     direct_expected=transformed(source,np.asarray(transform['source_to_output_row_major']))
-    policy=export_native(obj,portable/'asset.fbx',profile,MODULES['io_scene_fbx.export_fbx_bin'],meter_matrix.tolist())
+    policy=export_native(obj,portable/'asset.fbx',profile,execution['module_sha256']['io_scene_fbx.export_fbx_bin'],meter_matrix.tolist())
     unchanged=surface(obj)
     require(all(np.array_equal(source[key],unchanged[key]) for key in source),'FBX_EXPORT_CHANGED_SOURCE_COPY_ATTRIBUTES')
     direct,raw=raw_fbx(portable/'asset.fbx')
@@ -423,7 +435,7 @@ def import_portable(portable, criteria, expected=None, create_viewer=True):
 
 
 def validate_fbx(request, out):
-    execution=activate();source=Path(request['source_directory']);exported=read(source/'result.json')
+    execution=activate(request.get('blender_binding'));source=Path(request['source_directory']);exported=read(source/'result.json')
     for name,expected in exported['files'].items():require(digest(contained(source,name))==expected,'FBX_EXPORT_OUTPUT_CHANGED')
     portable=out/'Независимый импорт'/'portable';shutil.copytree(source/'portable',portable)
     with np.load(source/'export-contract.npz',allow_pickle=False) as loaded:expected={key:loaded[key] for key in loaded.files}

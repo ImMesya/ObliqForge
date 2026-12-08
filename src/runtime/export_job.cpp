@@ -168,8 +168,10 @@ void performFbxJob(const QString &project,const QJsonObject &job,const QJsonObje
         check(!tree->cancelled(),"FBX export cancelled");QStorageInfo disk(work);
         check(disk.isValid()&&disk.bytesAvailable()>=qint64(config["minimum_free_bytes"].toDouble()),"FBX_STORAGE_RESERVE");
         check(QDir().mkpath(request["output_directory"].toString()),"FBX_OUTPUT_DIRECTORY_FAILED");
+        const auto tool=binding["blender"].toObject();
+        request["blender_binding"]=QJsonObject{{"sha256",tool["sha256"]},{"modules",binding["fbx_modules"]}};
         request["native_task_threads"]=1;const auto requestPath=work+"/"+stage+"-request.json",log=work+"/"+stage+".log";durableWriteJson(requestPath,request);
-        const auto tool=binding["blender"].toObject();const QStringList args{"--background","--factory-startup","--disable-autoexec","--offline-mode","--threads","1","--python-exit-code","1","--python",scripts+"/fbx_engine.py","--","--request",requestPath};
+        const QStringList args{"--background","--factory-startup","--disable-autoexec","--offline-mode","--threads","1","--python-exit-code","1","--python",scripts+"/fbx_engine.py","--","--request",requestPath};
         QJsonObject entry{{"stage",stage},{"state","running"},{"executable",tool["path"]},{"sha256",tool["sha256"]},{"args",QJsonArray::fromStringList(args)},{"cwd",work},{"log",log},{"started_utc",nowUtc()}};
         auto stages=report["stages"].toArray();stages.append(entry);report["stages"]=stages;save();event(database.db,"stage.running",id,{{"phase","export"},{"stage",stage}});
         auto env=QProcessEnvironment::systemEnvironment();env.insert("OPENBLAS_NUM_THREADS","1");env.insert("PYTHONNOUSERSITE","1");env.insert("PYTHONDONTWRITEBYTECODE","1");

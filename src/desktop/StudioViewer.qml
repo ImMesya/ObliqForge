@@ -113,27 +113,27 @@ Rectangle {
                 Menu {
                     id: displayMenu
                     objectName: "studioDisplayMenu"
-                    MenuItem {
+                    StudioMenuItem {
                         id: textureToggle
                         objectName: "textureToggle"
                         text: qsTr("Captured color")
                         checkable: true
                         checked: true
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         id: wireToggle
                         objectName: "wireToggle"
                         text: qsTr("Triangle wire")
                         checkable: true
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         id: gridToggle
                         text: qsTr("Viewport grid and axes")
                         checkable: true
                         checked: true
                     }
                     MenuSeparator {}
-                    MenuItem {
+                    StudioMenuItem {
                         id: materialToggle
                         objectName: "materialToggle"
                         text: panel.displayViewer.hasFinalMaterial ? qsTr("Final material") : qsTr("Lit texture")
@@ -141,7 +141,7 @@ Rectangle {
                         enabled: panel.hasModel
                         onTriggered: if (checked) textureToggle.checked = true
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         id: normalToggle
                         objectName: "normalToggle"
                         text: qsTr("Normal")
@@ -151,7 +151,7 @@ Rectangle {
                         visible: enabled
                         onTriggered: if (checked) materialToggle.checked = true
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         id: aoToggle
                         objectName: "aoToggle"
                         text: qsTr("Ambient occlusion")
@@ -161,7 +161,7 @@ Rectangle {
                         visible: enabled
                         onTriggered: if (checked) materialToggle.checked = true
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         id: nativeWireToggle
                         objectName: "nativeWireToggle"
                         text: qsTr("Native quad edges (%1)").arg(panel.displayViewer.nativeEdgeCount)
@@ -229,14 +229,14 @@ Rectangle {
                 }
                 Menu {
                     id: cameraMenu
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Perspective")
                         checkable: true
                         ButtonGroup.group: cameraChoices
                         checked: !viewer.orthographic
                         onTriggered: viewer.orthographic = false
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         objectName: "orthographicToggle"
                         text: qsTr("Orthographic")
                         checkable: true
@@ -286,7 +286,7 @@ Rectangle {
                 onClicked: lodMenu.popup(0, height)
                 Menu {
                     id: lodMenu
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Automatic")
                         checkable: true
                         checked: lodView.autoMode
@@ -294,7 +294,7 @@ Rectangle {
                     }
                     Instantiator {
                         model: lodView.levels
-                        delegate: MenuItem {
+                        delegate: StudioMenuItem {
                             required property var modelData
                             text: qsTr("LOD %1").arg(modelData.index)
                             checkable: true

@@ -18,7 +18,7 @@ TabButton {
         StudioIcon {
             name: control.glyph
             visible: !!name
-            ink: Studio.secondary
+            ink: control.enabled ? Studio.secondary : Studio.disabled
         }
         Rectangle {
             visible: control.selectionDot
@@ -26,14 +26,14 @@ TabButton {
             height: 14
             radius: 7
             color: "transparent"
-            border.color: control.checked ? Studio.accent : Studio.secondary
+            border.color: !control.enabled ? Studio.disabled : control.checked ? Studio.accent : Studio.secondary
             Rectangle {
                 anchors.centerIn: parent
                 visible: control.checked
                 width: 6
                 height: 6
                 radius: 3
-                color: Studio.accent
+                color: control.enabled ? Studio.accent : Studio.disabled
             }
         }
         Label {
@@ -47,7 +47,7 @@ TabButton {
         }
     }
     background: Rectangle {
-        color: control.checked || control.hovered ? Studio.raised : "transparent"
+        color: control.enabled && (control.checked || control.hovered) ? Studio.raised : "transparent"
         border.width: control.visualFocus ? 2 : 0
         border.color: Studio.focus
         Rectangle {
@@ -55,7 +55,7 @@ TabButton {
             width: parent.width
             height: 2
             color: Studio.accent
-            visible: control.checked && !control.selectionDot
+            visible: control.enabled && control.checked && !control.selectionDot
         }
     }
 }

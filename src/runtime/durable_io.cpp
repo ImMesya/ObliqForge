@@ -94,11 +94,22 @@ QJsonObject renameDirectorySameVolume(const QString &source, const QString &dest
     check(sourceVolume.compare(volumeName(parent), Qt::CaseInsensitive) == 0, "Cross-volume publication rename is forbidden");
     QElapsedTimer timer; timer.start();
     const auto nativeSource = extendedNativePath(source), nativeDestination = extendedNativePath(destination);
-    const BOOL moved = MoveFileExW(reinterpret_cast<LPCWSTR>(nativeSource.utf16()),
-        reinterpret_cast<LPCWSTR>(nativeDestination.utf16()), MOVEFILE_WRITE_THROUGH);
-    const DWORD error = moved ? ERROR_SUCCESS : GetLastError();
-    check(moved, windowsError("Publish same-volume directory", error));
+    // Windows can briefly deny a directory move while another process scans a newly written file.
+    const QList<unsigned long> delays{50,100,200,400,800,1600};
+    DWORD error = ERROR_SUCCESS;
+    qsizetype attempt = 0;
+    for (;;) {
+        const BOOL moved = MoveFileExW(reinterpret_cast<LPCWSTR>(nativeSource.utf16()),
+            reinterpret_cast<LPCWSTR>(nativeDestination.utf16()), MOVEFILE_WRITE_THROUGH);
+        error = moved ? ERROR_SUCCESS : GetLastError();
+        if ((error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION) || attempt == delays.size()) break;
+        QThread::msleep(delays[attempt++]);
+        rejectReparsePath(source); rejectReparsePath(destination);
+        if (!QFileInfo(source).isDir() || QFileInfo::exists(destination)) break;
+    }
+    check(error == ERROR_SUCCESS, windowsError("Publish same-volume directory", error));
     return {{"policy", "windows-same-volume-no-replace-v1"}, {"rename_ms", timer.elapsed()},
+        {"rename_attempts", attempt+1},
         {"volume", sourceVolume}, {"copy_fallback", false}, {"replace_existing", false},
         {"scope", "Same-volume namespace move; directory and SQLite are not one atomic storage object; physical power loss unverified"}};
 }

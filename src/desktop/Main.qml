@@ -551,20 +551,7 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
-        id: about
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        title: qsTr("About ObliqForge")
-        modal: true
-        width: Math.min(430, window.width - 32)
-        footer: DialogButtonBox {
-            Button { text: qsTr("Close"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
-        }
-        contentItem: Label {
-            text: qsTr("ObliqForge %1\nLocal photogrammetry and asset preparation").arg(Qt.application.version)
-        }
-    }
+    StudioAbout { id: about }
 
     Action {
         id: createAction
@@ -631,35 +618,35 @@ ApplicationWindow {
                 }
                 Menu {
                     title: qsTr("&File")
-                    MenuItem {
+                    StudioMenuItem {
                         action: createAction
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         action: openAction
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Open portable LOD…")
                         enabled: !window.busy
                         onTriggered: portableFile.open()
                     }
                     MenuSeparator {}
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Export selected result…")
                         enabled: !window.busy && !window.blockedExportReason
                         onTriggered: window.openExport()
                     }
                     MenuSeparator {}
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Exit")
                         onTriggered: window.close()
                     }
                 }
                 Menu {
                     title: qsTr("&Edit")
-                    MenuItem {
+                    StudioMenuItem {
                         action: settingsAction
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Photo masks…")
                         enabled: !!controller.projectId && !!controller.maskTransferRoot && !window.busy
                         onTriggered: photoMaskPanel.open()
@@ -667,7 +654,7 @@ ApplicationWindow {
                 }
                 Menu {
                     title: qsTr("&View")
-                    MenuItem {
+                    StudioMenuItem {
                         text: window.showSources ? qsTr("Hide source photos") : qsTr("Show source photos")
                         enabled: !!controller.projectId
                         onTriggered: {
@@ -675,33 +662,33 @@ ApplicationWindow {
                             window.compactOverride = !window.photoCollapsed;
                         }
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Tasks")
                         onTriggered: tasks.show(0)
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Results")
                         onTriggered: window.showResults()
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Logs")
                         onTriggered: tasks.show(2)
                     }
                     MenuSeparator {}
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Reset layout")
                         onTriggered: window.resetLayout()
                     }
                 }
                 Menu {
                     title: qsTr("&Help")
-                    MenuItem {
+                    StudioMenuItem {
                         objectName: "studioSetupGuideAction"
                         text: qsTr("Getting started")
                         enabled: controller.hasRuntime
                         onTriggered: firstRun.present()
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("About ObliqForge")
                         onTriggered: about.open()
                     }

@@ -46,7 +46,14 @@ ColumnLayout {
         wrapMode: Text.Wrap
         color: palette.placeholderText
         font.pointSize: 9.5
-        text: !controller.blenderLocation.expected_version ? qsTr("Build not reported") : controller.blenderLocation.expected_version + " · " + (controller.blenderLocation.executable_verified ? qsTr("Executable verified") : qsTr("Executable unavailable")) + " · " + (controller.blenderLocation.fbx_modules_verified ? qsTr("FBX modules verified") : qsTr("FBX modules unavailable"))
+        text: {
+            const location = controller.blenderLocation
+            if (!location.expected_version)
+                return qsTr("Build not reported")
+            const executable = location.executable_verified ? qsTr("Executable verified") : qsTr("Executable unavailable")
+            const fbx = location.fbx_modules_verified ? qsTr("FBX modules verified") : qsTr("FBX modules unavailable")
+            return location.expected_version + " · " + executable + (location.fbx_configured ? " · " + fbx : "")
+        }
     }
     Label {
         Layout.leftMargin: 96

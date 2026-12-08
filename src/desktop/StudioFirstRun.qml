@@ -159,7 +159,7 @@ StudioDialog {
                     spacing: 8
                     SectionTitle { text: qsTr("Blender") }
                     BodyText {
-                        text: guide.blenderReady ? qsTr("Blender is ready. Studio will use the saved copy for this workspace.") : qsTr("Studio uses Blender to build from named reference views and to optimize scanned models. Select a supported copy to use for future builds.")
+                        text: guide.blenderReady ? qsTr("Blender is ready to use in this workspace.") : qsTr("Choose an installed Blender for reference-view builds, or download the supported LTS version.")
                     }
                     BodyText {
                         visible: guide.blenderReady
@@ -172,16 +172,16 @@ StudioDialog {
                         spacing: 6
                         visible: !guide.blenderReady && !studioSetup.busy
                         StudioButton {
+                            objectName: "setupSelectBlender"
+                            text: qsTr("Choose installed Blender…")
+                            highlighted: true
+                            onClicked: blenderPicker.open()
+                        }
+                        StudioButton {
                             objectName: "setupInstallBlender"
                             visible: studioSetup.downloadAvailable
                             text: qsTr("Download Blender %1 (%2 MiB)").arg(studioSetup.version).arg(studioSetup.downloadMiB)
-                            highlighted: true
                             onClicked: studioSetup.installBlender()
-                        }
-                        StudioButton {
-                            objectName: "setupSelectBlender"
-                            text: qsTr("Choose installed Blender…")
-                            onClicked: blenderPicker.open()
                         }
                         StudioButton {
                             objectName: "setupImportArchive"

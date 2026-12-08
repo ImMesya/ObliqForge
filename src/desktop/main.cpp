@@ -23,6 +23,28 @@
 #include <algorithm>
 #include <memory>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <dwmapi.h>
+
+static void applyStudioTitleBar(QQuickWindow &window)
+{
+    HIGHCONTRASTW highContrast{};
+    highContrast.cbSize = sizeof(highContrast);
+    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, highContrast.cbSize, &highContrast, 0)
+        && (highContrast.dwFlags & HCF_HIGHCONTRASTON)) return;
+
+    const auto handle = reinterpret_cast<HWND>(window.winId());
+    const auto color = window.color();
+    const COLORREF caption = RGB(color.red(), color.green(), color.blue());
+    const COLORREF text = RGB(236, 238, 241);
+    const BOOL dark = TRUE;
+    DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+    DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
+    DwmSetWindowAttribute(handle, DWMWA_TEXT_COLOR, &text, sizeof(text));
+}
+#endif
+
 #if OBLIQFORGE_PORTABLE_RELEASE
 namespace {
 void preparePortableWorkspace(const QString &runtime)
@@ -184,6 +206,12 @@ int main(int argc,char **argv){
     engine.rootContext()->setContextProperty("studioAcceptance",parser.isSet("guided-acceptance")||parser.isSet("screenshot")||parser.isSet("capture-sequence"));
     QObject::connect(&engine,&QQmlApplicationEngine::objectCreationFailed,&app,[]{QCoreApplication::exit(3);},Qt::QueuedConnection);
     engine.loadFromModule("ObliqForge","Main");
+#ifdef Q_OS_WIN
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        window && window->isVisible() && app.platformName() == QStringLiteral("windows")) {
+        applyStudioTitleBar(*window);
+    }
+#endif
     if (releaseSmoke) {
         if (engine.rootObjects().isEmpty()) return 3;
         QTimer::singleShot(250, &app, &QCoreApplication::quit);

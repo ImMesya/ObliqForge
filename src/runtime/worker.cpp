@@ -626,7 +626,7 @@ QJsonObject Worker::dispatch(const QString &method,const QJsonObject &params) {
     auto config = baseConfig;
     QString preferenceError;
     if (usesBlender) {
-        try { config=configWithBlenderLocation(baseConfig,runtime,selectedBlender(runtime)); }
+        try { config=configWithBlenderLocation(baseConfig,runtime,blenderSelection(runtime)); }
         catch (const std::exception &e) {
             if(method!="get_capabilities") throw;
             // Keep the desktop reachable so a damaged preference can be repaired.

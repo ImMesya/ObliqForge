@@ -67,11 +67,11 @@ Rectangle {
                 onClicked: projects.popup(0, height)
                 Menu {
                     id: projects
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("New project…")
                         onTriggered: panel.newProject()
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         text: qsTr("Open project…")
                         onTriggered: panel.openProject()
                     }
@@ -111,18 +111,18 @@ Rectangle {
                 onClicked: addMenu.popup(0, height)
                 Menu {
                     id: addMenu
-                    MenuItem {
+                    StudioMenuItem {
                         objectName: "guidedAddFolder"
                         text: qsTr("Folder…")
                         onTriggered: folder.open()
                     }
-                    MenuItem {
+                    StudioMenuItem {
                         objectName: "guidedAddFiles"
                         text: qsTr("Files…")
                         onTriggered: files.open()
                     }
                     MenuSeparator {}
-                    MenuItem {
+                    StudioMenuItem {
                         objectName: "openPhotoMasks"
                         text: qsTr("Photo masks…")
                         enabled: controller.connected && !!controller.maskTransferRoot && !panel.busy

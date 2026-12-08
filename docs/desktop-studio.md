@@ -25,6 +25,17 @@ Studio runs in the existing Qt Quick 6.8.5 app. The local worker supplies projec
 
 For FBX, Studio uses the existing workflow to verify the source and select its profile, units, and axes. The worker determines where to publish exports. For a published export, the dialog opens the selected result folder. The unknown-scale flag, historical quality warnings, and Unreal status come from the source and profile.
 
+## Blender
+
+Use **Settings → Tools → Browse** to select an installed Blender. On Windows x64 the setup guide also offers the Blender 5.2.3 LTS ZIP. The table records the Windows x64 builds tested with ObliqForge.
+
+| Blender | Distribution and build | Verified |
+| --- | --- | --- |
+| 5.2.3 LTS | blender.org, `e13b728c6880` | Studio selection, reference-view API and image dependencies, static FBX export and import |
+| 5.3.1 | Steam, `6dba84d904e6` | Studio selection, reference-view API and image dependencies, static FBX export, import and portable ZIP for Buddha LOD0–LOD3 |
+
+You can select other versions. Compatibility outside the table is unverified. After an in-place Steam update, new jobs use the current Blender at the saved path. Queued jobs, retries, and scan-processing profiles retain their original tool bindings.
+
 ## Interface language
 
 Studio offers English, Russian, Ukrainian, German, and French under **Settings → General → Interface language**. English is the default. Language changes take effect immediately and are saved to `studio-language.json` in the local runtime directory. The portable LOD viewer uses that preference when launched from the same installation.

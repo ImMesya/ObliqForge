@@ -11,7 +11,7 @@ target_compile_features(obliqforge PRIVATE cxx_std_20)
 target_link_libraries(obliqforge PRIVATE obliqforge-pipeline Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::Quick Qt6::QuickControls2 Qt6::Quick3D Qt6::WebSockets)
 if(WIN32)
     target_sources(obliqforge PRIVATE acceptance.cpp reload_diagnostics.cpp lod_acceptance.cpp photo_acceptance.cpp)
-    target_link_libraries(obliqforge PRIVATE d3d11)
+    target_link_libraries(obliqforge PRIVATE d3d11 dwmapi)
 endif()
 if(OBLIQFORGE_PORTABLE_RELEASE)
     target_sources(obliqforge PRIVATE portable_cpu.cpp portable_cpu.h)
@@ -26,7 +26,7 @@ qt_add_executable(obliqforge-setup-test ../../tests/studio_setup.cpp studio_setu
 target_link_libraries(obliqforge-setup-test PRIVATE obliqforge-pipeline Qt6::Network Qt6::Concurrent)
 add_test(NAME studio_setup COMMAND obliqforge-setup-test)
 qt_add_qml_module(obliqforge URI ObliqForge VERSION 1.0
-    QML_FILES Main.qml Studio.qml StudioIcon.qml StudioButton.qml StudioTab.qml StudioDialog.qml StudioCombo.qml StudioPhotos.qml StudioViewer.qml StudioAxes.qml
+    QML_FILES Main.qml Studio.qml StudioIcon.qml StudioButton.qml StudioMenuItem.qml StudioTab.qml StudioDialog.qml StudioAbout.qml StudioCombo.qml StudioPhotos.qml StudioViewer.qml StudioAxes.qml
         StudioTasks.qml StudioReconstruction.qml StudioExport.qml StudioLegacyExport.qml StudioSettings.qml StudioFacts.qml StudioField.qml StudioResultSummary.qml GuidedScan.qml
         ProcessingPanel.qml LodPanel.qml LodReuseInput.qml PhotoMaskPanel.qml ExportProfilePanel.qml
         BlenderSettingsPane.qml StudioFirstRun.qml

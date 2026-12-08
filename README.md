@@ -6,6 +6,17 @@ ObliqForge turns overlapping photographs into textured 3D meshes that you can in
 
 [Download for Windows or Linux](https://github.com/ImMesya/ObliqForge/releases/latest) · [Portable setup](docs/releases.md)
 
+## Tested Blender versions
+
+These Blender builds were tested on Windows x64.
+
+| Blender | Distribution and build | Verified |
+| --- | --- | --- |
+| 5.2.3 LTS | blender.org, `e13b728c6880` | Studio selection, reference-view API and image dependencies, static FBX export and import |
+| 5.3.1 | Steam, `6dba84d904e6` | Studio selection, reference-view API and image dependencies, static FBX export, import and portable ZIP for Buddha LOD0–LOD3 |
+
+You can select other installed versions in **Settings → Tools → Browse**. Compatibility outside the table is unverified. [Blender setup in Studio](docs/desktop-studio.md#blender).
+
 ## Use Studio
 
 1. Open Studio, create a project, and add a set of overlapping photos.

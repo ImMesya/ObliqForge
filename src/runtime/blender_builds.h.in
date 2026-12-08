@@ -1,0 +1,3 @@
+#pragma once
+
+inline constexpr char blenderBuildsJson[] = R"OFBLENDER(@blender_builds@)OFBLENDER";
