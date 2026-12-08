@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "fixture": "photo-mask-synthetic-v1",
+  "seed": 173,
+  "views": 24,
+  "width": 1024,
+  "height": 768,
+  "cycles_samples": 32,
+  "denoising": false,
+  "mask_source": "analytic object-index render pass, threshold > 0.5, binary 8-bit PNG",
+  "mask_keep": 255,
+  "mask_ignore": 0,
+  "criteria": {
+    "registered_cameras_minimum": 20,
+    "keypoint_centers_in_excluded_pixels_maximum": 0,
+    "ignored_saved_depth_nonzero_maximum": 0,
+    "ignored_saved_normal_nonzero_maximum": 0,
+    "ignored_saved_confidence_nonzero_maximum": 0,
+    "native_cpu_and_cuda_depth_completion_evidence_required": true,
+    "fused_point_cloud_nonempty_required": true,
+    "gt_surface_coverage_distance_diagonal": 0.02,
+    "gt_surface_coverage_fraction_minimum": 0.70,
+    "reconstructed_foreground_p95_distance_diagonal_maximum": 0.03,
+    "background_vertex_distance_diagonal_threshold": 0.03,
+    "masked_background_fraction_must_be_less_than_control": true
+  },
+  "evaluation": {
+    "alignment": "one closed-form Umeyama similarity from all registered camera centers, no rejection, no ICP, no tuning",
+    "uniform_surface_samples_each_direction": 100000,
+    "surface_sampling_seed": 173,
+    "foreground_classification": "at least two GT camera masks include the projected point, and at least half of GT cameras whose frame contains that point include it",
+    "thin_and_open_detail": "separate labeled surface subset; report coverage without a universal preservation claim",
+    "truth_is_evaluation_only": true
+  },
+  "preservation": "Separate synthetic criteria; immutable Buddha criteria and artifacts unchanged. Render outputs must use a new directory."
+}

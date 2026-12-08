@@ -1,0 +1,429 @@
+{
+  "schema_version": 2,
+  "date": "2026-11-06",
+  "build_platform": "Windows x64",
+  "profiles": {
+    "cpu": {
+      "source_commit": "58117204c86bbb11a0b25b26a8987676cf11274d",
+      "patches_sha256": {
+        "01-boost-graph.patch": "45b956eaaea355da349fbf5ec515d97c5f39b8d741606e291e95c2689644305c",
+        "02-depthmap-evidence.patch": "df245dea9f1818e872b5c20e90c51f9d674626086eac004e7bdbc4121311688e",
+        "03-seam-color-sampler.patch": "19b0baeb4694f41b99d1a4cf72cb66a1e552e17dea2d3c51f7bf06f75b9a4a9e"
+      },
+      "executables": [
+        {
+          "name": "DensifyPointCloud.exe",
+          "bytes": 1974272,
+          "sha256": "d6b61642edc1b340b0af16f70731691bb86a47c9cfb4a971c74c1bade8f2e4c4"
+        },
+        {
+          "name": "InterfaceCOLMAP.exe",
+          "bytes": 770048,
+          "sha256": "ea4cb539294e0f03b2fa75db02d7a6c80b78f78b2b511e41987dac86ba46f0d9"
+        },
+        {
+          "name": "ReconstructMesh.exe",
+          "bytes": 1965568,
+          "sha256": "3b280390fb2686a5fb116e7b961d8a11639131e8ac125492ba058949b2953b6e"
+        },
+        {
+          "name": "TextureMesh.exe",
+          "bytes": 1904128,
+          "sha256": "4bac4321859be243ff2039d8a67aa61043f954027d747716a271e511e19e3af3"
+        }
+      ],
+      "help_lists_cuda_device": false,
+      "runtime_libraries": [
+        {
+          "name": "aom.dll",
+          "sha256": "4a33db18ba51c7170bbd716cd8974f0b6c8aa5b287e1dd037a3846677e1ae479"
+        },
+        {
+          "name": "avif.dll",
+          "sha256": "6bb7e793010cf6f3e66b690635bddc714bab4319938d758786c3575e5859fbb7"
+        },
+        {
+          "name": "boost_iostreams.dll",
+          "sha256": "d3eb7c2d212041c13f5d864f19e23960d1366ec895f8103ef7ae09f2e08bd61c"
+        },
+        {
+          "name": "boost_program_options.dll",
+          "sha256": "e1829e242c629b241a550311093f2950dd595ca6781dc172fec2fe1a139bd489"
+        },
+        {
+          "name": "boost_serialization.dll",
+          "sha256": "3a5bfcdc3cd586d8700fad6bcfc532c75917bb3574779393167e4989d622b1e0"
+        },
+        {
+          "name": "brotlicommon.dll",
+          "sha256": "fceb6655fc49c5196eb35196223dc776ebadcf739d31f11599e276050da301f3"
+        },
+        {
+          "name": "brotlidec.dll",
+          "sha256": "c55bc6e9bc80e1e226c16469e06c0b7edd20f881d3960faa5c0d02a92a5f3d6d"
+        },
+        {
+          "name": "brotlienc.dll",
+          "sha256": "6637988f39af61e9ee82cafd24e344cc077973df9ad0dd3765379fe9342f940e"
+        },
+        {
+          "name": "dav1d.dll",
+          "sha256": "2c1c1900d0fa2fe69bc400e4f7a32cb425fb54ac38aba80b027e0cd79445e361"
+        },
+        {
+          "name": "deflate.dll",
+          "sha256": "6dd36dd208f18c6b44b3a78ae2c9462f28430e39b7e5bdb00faaec22b495021b"
+        },
+        {
+          "name": "hwy.dll",
+          "sha256": "cf5bcd889640143987bf9d57bb2764a806a3ee2cc2302e6fb37b5d73d1900617"
+        },
+        {
+          "name": "Iex.dll",
+          "sha256": "e5b3805670acd00b9451e5ed5956055d3a21e2e5fcf5a0f85961c9d488de8879"
+        },
+        {
+          "name": "IlmThread.dll",
+          "sha256": "0400a6f5ff926e33ff6392dd82bbbab63d4919df7800865372e9d80eff79fdc2"
+        },
+        {
+          "name": "Imath.dll",
+          "sha256": "7266fa4948e3d95e826361ab3f414c1d1511d5d9a3c1821f9599f2bc5e512f03"
+        },
+        {
+          "name": "jasper.dll",
+          "sha256": "3918f416c6d9866fe31de8355ffd76e5e9bdb4b147c7b0eb233e702b207fce55"
+        },
+        {
+          "name": "jpeg8.dll",
+          "sha256": "0a5c1178b599856420b9afe3d9eb53e43ba83031123f3b72700d925023a752d5"
+        },
+        {
+          "name": "jxl_cms.dll",
+          "sha256": "d5ae66d7308a08157daa0ee18ec4e5c5ae0e848419e2ffd11f1c8179b69d7a27"
+        },
+        {
+          "name": "jxl.dll",
+          "sha256": "7bf00613d1112318bbb03cb7d36dc17505392e64a288b9126444fef8ba1093c8"
+        },
+        {
+          "name": "Lerc.dll",
+          "sha256": "76d43b04971621d196451044536a25d8f449558f47b111979bca72e9ad48a0df"
+        },
+        {
+          "name": "libbz2.dll",
+          "sha256": "7f3ddbb88b670d79ada028480067ccdf240601319128e40eec8dce1daf4a9238"
+        },
+        {
+          "name": "libcblas.dll",
+          "sha256": "b694b7883629e7cfc9ce0809e167f14a56c6cc636fff48dfb307c09e2484d120"
+        },
+        {
+          "name": "libgmp-10.dll",
+          "sha256": "2e95a24e93a069c9c7e1801f42cb47d93a7b58886f1c91366205383ef41d7a0c"
+        },
+        {
+          "name": "liblapack.dll",
+          "sha256": "efcef2b6df6cc9d67291a8625fc2e35419b10648b6744a2526e661fe56cacad9"
+        },
+        {
+          "name": "liblzma.dll",
+          "sha256": "8439ed3564a8dbbf6355e29c92e88fdf1f6dee096504149fc051104155c868a9"
+        },
+        {
+          "name": "libpng16.dll",
+          "sha256": "d4547a7b9f58e4525be0e8b16cb688e16f314ad8e199456c7217dc8835ad4152"
+        },
+        {
+          "name": "libsharpyuv.dll",
+          "sha256": "09e089c9ad5da983f04e98ccc8f41de1750b0a351370a4d42b9080c3e68eac50"
+        },
+        {
+          "name": "libwebp.dll",
+          "sha256": "9e13857e99f7fa275aa7870393322d3d54dc55d0a9293098f60f199ae070d235"
+        },
+        {
+          "name": "libwebpdecoder.dll",
+          "sha256": "9b6c268b8f76fc9225e78ecb6c44f18c297093ff565b88b677add75997db5df9"
+        },
+        {
+          "name": "libwebpdemux.dll",
+          "sha256": "8ef90ba6327c40049fbb99d26742c0d50a3eb95214dae9bdb3549282cf87c73b"
+        },
+        {
+          "name": "libwebpmux.dll",
+          "sha256": "dfa99a3245a78c0ea006907a52705aa07413200c38a190a6ad6e3839455705f3"
+        },
+        {
+          "name": "openblas.dll",
+          "sha256": "d0073463ce449d6bb4a3f720b1ebf8a858b49ca2e376271585a7f75f6a1795d8"
+        },
+        {
+          "name": "opencv_calib3d4110.dll",
+          "sha256": "e5fcc98bd5c6ee4a753fb7c164527d37a107563e37098404255f28f005da7c61"
+        },
+        {
+          "name": "opencv_core4110.dll",
+          "sha256": "edca849b4806c98d851a5e07ecdfdc0e69474d489ab6888fa7b3b749821e5010"
+        },
+        {
+          "name": "opencv_features2d4110.dll",
+          "sha256": "17bd018858079c9b6df7a3803c99aeed6e067d83aece624d057518b385cb0554"
+        },
+        {
+          "name": "opencv_flann4110.dll",
+          "sha256": "f0f41dcbdadfea1286db2e9e34c9f9c0d45c5df45f1466234921054a6b2b2dfc"
+        },
+        {
+          "name": "opencv_imgcodecs4110.dll",
+          "sha256": "ca32056aed5fbc9288bdd2bfa4437c2144e93e291178a442c6a64ce827ae3064"
+        },
+        {
+          "name": "opencv_imgproc4110.dll",
+          "sha256": "1f115cf196d2a2fa7e24e6f5d49f04277329f0b16ec65c372d69c2d2118e6c78"
+        },
+        {
+          "name": "OpenEXR.dll",
+          "sha256": "90ba76671bdf6d1b2259d0f9b1ae5c01e9744cb56e70ab49ad666aa828a9a213"
+        },
+        {
+          "name": "OpenEXRCore.dll",
+          "sha256": "eec82e3c22e443e2b485d4a92a316a2688aa2207028b215f1b4c5015b0ce3427"
+        },
+        {
+          "name": "rav1e.dll",
+          "sha256": "e000e3200f147089a627fef4cbd6652d988258365cf42f575db43a2f29c13944"
+        },
+        {
+          "name": "SvtAv1Enc.dll",
+          "sha256": "e367737486affedfe57618db64ace2e06dfffe2ce18e62a997983d759c8e3e46"
+        },
+        {
+          "name": "tiff.dll",
+          "sha256": "e5555ff9f826a47885c87d9a648f9823d8bf6967b7c848e4d4824abcf518e356"
+        },
+        {
+          "name": "zlib.dll",
+          "sha256": "f4f26ea6300c8449daad4650915e01ac80aafc6ca8b73a50be450f1fb66cdd63"
+        },
+        {
+          "name": "zstd.dll",
+          "sha256": "fcc1dc71b7df5489e37a78abab9c31d763570d55e93c67f388058c41c0d7b8df"
+        }
+      ],
+      "build_inputs": "profile.lock.json, conda-win64.lock.json, cuda-13.2.0-win64.json",
+      "backend_evidence": "Runtime depth logs are recorded in each E2E report."
+    },
+    "cuda": {
+      "source_commit": "58117204c86bbb11a0b25b26a8987676cf11274d",
+      "patches_sha256": {
+        "01-boost-graph.patch": "45b956eaaea355da349fbf5ec515d97c5f39b8d741606e291e95c2689644305c",
+        "02-depthmap-evidence.patch": "df245dea9f1818e872b5c20e90c51f9d674626086eac004e7bdbc4121311688e",
+        "03-seam-color-sampler.patch": "19b0baeb4694f41b99d1a4cf72cb66a1e552e17dea2d3c51f7bf06f75b9a4a9e"
+      },
+      "executables": [
+        {
+          "name": "DensifyPointCloud.exe",
+          "bytes": 3209216,
+          "sha256": "0596decd9b72f3126d7078858df8f317b37db3bb8854174e722e00b1a0f6d4b7"
+        },
+        {
+          "name": "InterfaceCOLMAP.exe",
+          "bytes": 833024,
+          "sha256": "51ecd482bd70be73b8f21c7555a0f6873d70138e2adf3ce124af5ecf2679d565"
+        },
+        {
+          "name": "ReconstructMesh.exe",
+          "bytes": 2040832,
+          "sha256": "d79e4650d2c652a366ca47738f34ea882fc6ca8d6f350a47c6646d7b686ebd37"
+        },
+        {
+          "name": "TextureMesh.exe",
+          "bytes": 1981952,
+          "sha256": "8ccc9682c5eaf267b3f94c3817db70dca79e60f6409df79882c47776fdccaee5"
+        }
+      ],
+      "help_lists_cuda_device": true,
+      "runtime_libraries": [
+        {
+          "name": "aom.dll",
+          "sha256": "4a33db18ba51c7170bbd716cd8974f0b6c8aa5b287e1dd037a3846677e1ae479"
+        },
+        {
+          "name": "avif.dll",
+          "sha256": "6bb7e793010cf6f3e66b690635bddc714bab4319938d758786c3575e5859fbb7"
+        },
+        {
+          "name": "boost_iostreams.dll",
+          "sha256": "d3eb7c2d212041c13f5d864f19e23960d1366ec895f8103ef7ae09f2e08bd61c"
+        },
+        {
+          "name": "boost_program_options.dll",
+          "sha256": "e1829e242c629b241a550311093f2950dd595ca6781dc172fec2fe1a139bd489"
+        },
+        {
+          "name": "boost_serialization.dll",
+          "sha256": "3a5bfcdc3cd586d8700fad6bcfc532c75917bb3574779393167e4989d622b1e0"
+        },
+        {
+          "name": "brotlicommon.dll",
+          "sha256": "fceb6655fc49c5196eb35196223dc776ebadcf739d31f11599e276050da301f3"
+        },
+        {
+          "name": "brotlidec.dll",
+          "sha256": "c55bc6e9bc80e1e226c16469e06c0b7edd20f881d3960faa5c0d02a92a5f3d6d"
+        },
+        {
+          "name": "brotlienc.dll",
+          "sha256": "6637988f39af61e9ee82cafd24e344cc077973df9ad0dd3765379fe9342f940e"
+        },
+        {
+          "name": "dav1d.dll",
+          "sha256": "2c1c1900d0fa2fe69bc400e4f7a32cb425fb54ac38aba80b027e0cd79445e361"
+        },
+        {
+          "name": "deflate.dll",
+          "sha256": "6dd36dd208f18c6b44b3a78ae2c9462f28430e39b7e5bdb00faaec22b495021b"
+        },
+        {
+          "name": "hwy.dll",
+          "sha256": "cf5bcd889640143987bf9d57bb2764a806a3ee2cc2302e6fb37b5d73d1900617"
+        },
+        {
+          "name": "Iex.dll",
+          "sha256": "e5b3805670acd00b9451e5ed5956055d3a21e2e5fcf5a0f85961c9d488de8879"
+        },
+        {
+          "name": "IlmThread.dll",
+          "sha256": "0400a6f5ff926e33ff6392dd82bbbab63d4919df7800865372e9d80eff79fdc2"
+        },
+        {
+          "name": "Imath.dll",
+          "sha256": "7266fa4948e3d95e826361ab3f414c1d1511d5d9a3c1821f9599f2bc5e512f03"
+        },
+        {
+          "name": "jasper.dll",
+          "sha256": "3918f416c6d9866fe31de8355ffd76e5e9bdb4b147c7b0eb233e702b207fce55"
+        },
+        {
+          "name": "jpeg8.dll",
+          "sha256": "0a5c1178b599856420b9afe3d9eb53e43ba83031123f3b72700d925023a752d5"
+        },
+        {
+          "name": "jxl_cms.dll",
+          "sha256": "d5ae66d7308a08157daa0ee18ec4e5c5ae0e848419e2ffd11f1c8179b69d7a27"
+        },
+        {
+          "name": "jxl.dll",
+          "sha256": "7bf00613d1112318bbb03cb7d36dc17505392e64a288b9126444fef8ba1093c8"
+        },
+        {
+          "name": "Lerc.dll",
+          "sha256": "76d43b04971621d196451044536a25d8f449558f47b111979bca72e9ad48a0df"
+        },
+        {
+          "name": "libbz2.dll",
+          "sha256": "7f3ddbb88b670d79ada028480067ccdf240601319128e40eec8dce1daf4a9238"
+        },
+        {
+          "name": "libcblas.dll",
+          "sha256": "b694b7883629e7cfc9ce0809e167f14a56c6cc636fff48dfb307c09e2484d120"
+        },
+        {
+          "name": "libgmp-10.dll",
+          "sha256": "2e95a24e93a069c9c7e1801f42cb47d93a7b58886f1c91366205383ef41d7a0c"
+        },
+        {
+          "name": "liblapack.dll",
+          "sha256": "efcef2b6df6cc9d67291a8625fc2e35419b10648b6744a2526e661fe56cacad9"
+        },
+        {
+          "name": "liblzma.dll",
+          "sha256": "8439ed3564a8dbbf6355e29c92e88fdf1f6dee096504149fc051104155c868a9"
+        },
+        {
+          "name": "libpng16.dll",
+          "sha256": "d4547a7b9f58e4525be0e8b16cb688e16f314ad8e199456c7217dc8835ad4152"
+        },
+        {
+          "name": "libsharpyuv.dll",
+          "sha256": "09e089c9ad5da983f04e98ccc8f41de1750b0a351370a4d42b9080c3e68eac50"
+        },
+        {
+          "name": "libwebp.dll",
+          "sha256": "9e13857e99f7fa275aa7870393322d3d54dc55d0a9293098f60f199ae070d235"
+        },
+        {
+          "name": "libwebpdecoder.dll",
+          "sha256": "9b6c268b8f76fc9225e78ecb6c44f18c297093ff565b88b677add75997db5df9"
+        },
+        {
+          "name": "libwebpdemux.dll",
+          "sha256": "8ef90ba6327c40049fbb99d26742c0d50a3eb95214dae9bdb3549282cf87c73b"
+        },
+        {
+          "name": "libwebpmux.dll",
+          "sha256": "dfa99a3245a78c0ea006907a52705aa07413200c38a190a6ad6e3839455705f3"
+        },
+        {
+          "name": "openblas.dll",
+          "sha256": "d0073463ce449d6bb4a3f720b1ebf8a858b49ca2e376271585a7f75f6a1795d8"
+        },
+        {
+          "name": "opencv_calib3d4110.dll",
+          "sha256": "e5fcc98bd5c6ee4a753fb7c164527d37a107563e37098404255f28f005da7c61"
+        },
+        {
+          "name": "opencv_core4110.dll",
+          "sha256": "edca849b4806c98d851a5e07ecdfdc0e69474d489ab6888fa7b3b749821e5010"
+        },
+        {
+          "name": "opencv_features2d4110.dll",
+          "sha256": "17bd018858079c9b6df7a3803c99aeed6e067d83aece624d057518b385cb0554"
+        },
+        {
+          "name": "opencv_flann4110.dll",
+          "sha256": "f0f41dcbdadfea1286db2e9e34c9f9c0d45c5df45f1466234921054a6b2b2dfc"
+        },
+        {
+          "name": "opencv_imgcodecs4110.dll",
+          "sha256": "ca32056aed5fbc9288bdd2bfa4437c2144e93e291178a442c6a64ce827ae3064"
+        },
+        {
+          "name": "opencv_imgproc4110.dll",
+          "sha256": "1f115cf196d2a2fa7e24e6f5d49f04277329f0b16ec65c372d69c2d2118e6c78"
+        },
+        {
+          "name": "OpenEXR.dll",
+          "sha256": "90ba76671bdf6d1b2259d0f9b1ae5c01e9744cb56e70ab49ad666aa828a9a213"
+        },
+        {
+          "name": "OpenEXRCore.dll",
+          "sha256": "eec82e3c22e443e2b485d4a92a316a2688aa2207028b215f1b4c5015b0ce3427"
+        },
+        {
+          "name": "rav1e.dll",
+          "sha256": "e000e3200f147089a627fef4cbd6652d988258365cf42f575db43a2f29c13944"
+        },
+        {
+          "name": "SvtAv1Enc.dll",
+          "sha256": "e367737486affedfe57618db64ace2e06dfffe2ce18e62a997983d759c8e3e46"
+        },
+        {
+          "name": "tiff.dll",
+          "sha256": "e5555ff9f826a47885c87d9a648f9823d8bf6967b7c848e4d4824abcf518e356"
+        },
+        {
+          "name": "zlib.dll",
+          "sha256": "f4f26ea6300c8449daad4650915e01ac80aafc6ca8b73a50be450f1fb66cdd63"
+        },
+        {
+          "name": "zstd.dll",
+          "sha256": "fcc1dc71b7df5489e37a78abab9c31d763570d55e93c67f388058c41c0d7b8df"
+        }
+      ],
+      "build_inputs": "profile.lock.json, conda-win64.lock.json, cuda-13.2.0-win64.json",
+      "backend_evidence": "Runtime depth logs are recorded in each E2E report."
+    }
+  }
+}

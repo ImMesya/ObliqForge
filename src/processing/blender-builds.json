@@ -1,0 +1,64 @@
+{
+  "e546b2a0d81ae19bd5b306b668733102d91d23db2e2be02d68b7ecbe548af0a1": {
+    "version": "5.2.3",
+    "build_hash": "e13b728c6880",
+    "distribution": "blender-org-windows-x64",
+    "fbx_modules": {
+      "io_scene_fbx": {
+        "path": "5.2/scripts/addons_core/io_scene_fbx/__init__.py",
+        "sha256": "b7a2c06c11267ff9baaeb30ebc6add17b044d27f754340f17345dc78d74db336"
+      },
+      "io_scene_fbx.export_fbx_bin": {
+        "path": "5.2/scripts/addons_core/io_scene_fbx/export_fbx_bin.py",
+        "sha256": "8fd324e4ee0d25cc89cd53507b0f93c057b17b699601ac90f81085d5be09e44a"
+      },
+      "io_scene_fbx.import_fbx": {
+        "path": "5.2/scripts/addons_core/io_scene_fbx/import_fbx.py",
+        "sha256": "262127c8e6af3e748d696d81070366f39e449aa73e6bc1d9463092b5cbf86741"
+      },
+      "io_scene_fbx.parse_fbx": {
+        "path": "5.2/scripts/addons_core/io_scene_fbx/parse_fbx.py",
+        "sha256": "96fe3f11b5c9b2950d9c434857e3b0db1a1b558510e2ad360b767643a69c2047"
+      },
+      "io_scene_fbx.fbx_utils": {
+        "path": "5.2/scripts/addons_core/io_scene_fbx/fbx_utils.py",
+        "sha256": "66a15d79d5eaf490176b439f22fb01963efcd46e06702eff224a84135e636fb3"
+      },
+      "bpy_extras.io_utils": {
+        "path": "5.2/scripts/modules/bpy_extras/io_utils.py",
+        "sha256": "e744e3ab61bcf1aff3f119d5e38fadb5a22aea53c60179b322270f97e0ab55af"
+      }
+    }
+  },
+  "ec3f3c8b219a91de7bd6afe48d2e5dd46ce2b4e39d057b9ce6a39ba6a2df6820": {
+    "version": "5.3.1",
+    "build_hash": "6dba84d904e6",
+    "distribution": "steam-windows-x64",
+    "fbx_modules": {
+      "io_scene_fbx": {
+        "path": "5.3/scripts/addons_core/io_scene_fbx/__init__.py",
+        "sha256": "1b1111d8d06e9817ec3a833dc20f134f81acc6e256ef72f9524d4dc414339935"
+      },
+      "io_scene_fbx.export_fbx_bin": {
+        "path": "5.3/scripts/addons_core/io_scene_fbx/export_fbx_bin.py",
+        "sha256": "a1d3b626745bcef2305b5eff855789167900591efc04504e61314846504c32f1"
+      },
+      "io_scene_fbx.import_fbx": {
+        "path": "5.3/scripts/addons_core/io_scene_fbx/import_fbx.py",
+        "sha256": "67e1cff8a2c9c03deb5fb906626c6774f92f29fb60e45900558435a8ef126f04"
+      },
+      "io_scene_fbx.parse_fbx": {
+        "path": "5.3/scripts/addons_core/io_scene_fbx/parse_fbx.py",
+        "sha256": "96fe3f11b5c9b2950d9c434857e3b0db1a1b558510e2ad360b767643a69c2047"
+      },
+      "io_scene_fbx.fbx_utils": {
+        "path": "5.3/scripts/addons_core/io_scene_fbx/fbx_utils.py",
+        "sha256": "1c52d27dcc21bdafa46a65d82ce473b215b62f98891831df370b03002522f144"
+      },
+      "bpy_extras.io_utils": {
+        "path": "5.3/scripts/modules/bpy_extras/io_utils.py",
+        "sha256": "e744e3ab61bcf1aff3f119d5e38fadb5a22aea53c60179b322270f97e0ab55af"
+      }
+    }
+  }
+}

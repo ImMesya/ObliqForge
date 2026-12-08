@@ -1,0 +1,13 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 936ed3b..3a5558a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -450,7 +450,7 @@ install(
+ install(
+     DIRECTORY src/thirdparty
+     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/colmap
+-    FILES_MATCHING REGEX ".*[.]h|.*[.]hpp|.*[.]inl")
++    FILES_MATCHING REGEX ".*[.]h|.*[.]hpp|.*[.]inl" PATTERN "SiftGPU" EXCLUDE PATTERN "LSD" EXCLUDE)
+ 
+ # Install find_package scripts for dependencies.
+ install(

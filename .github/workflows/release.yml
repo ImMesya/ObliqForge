@@ -1,0 +1,77 @@
+name: Portable release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: windows-x64
+          - runner: ubuntu-24.04
+            platform: linux-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Cache the locked Qt SDK
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/obliqforge-qt/install
+            ${{ runner.temp }}/obliqforge-qt/downloads
+          key: qt-release-with-sources-${{ matrix.runner }}-${{ hashFiles('dependencies/qt-1b.lock.json', 'scripts/qt-release.ps1', 'scripts/toolchain.ps1') }}
+      - name: Set up Linux build and desktop libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ninja-build libssl-dev libgl-dev libegl-dev libopengl-dev \
+            libfontconfig1-dev libfreetype-dev libx11-xcb-dev libxext-dev libxrender-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libxcb1-dev libxcb-util-dev libxcb-xkb-dev libxcb-cursor-dev libxcb-icccm4-dev \
+            libxcb-keysyms1-dev libxcb-image0-dev libxcb-render-util0-dev libxcb-randr0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev libxcb-sync-dev libxcb-shm0-dev libxcb-glx0-dev
+      - name: Compile and verify the portable archive
+        shell: pwsh
+        env:
+          RELEASE_REPOSITORY: ${{ github.repository }}
+          OBLIQFORGE_QT_SDK: ${{ runner.temp }}/obliqforge-qt
+          OBLIQFORGE_RELEASE_OUTPUT: ${{ runner.temp }}/obliqforge-release
+          QT_CACHE_HIT: ${{ steps.qt-cache.outputs.cache-hit }}
+        run: |
+          if ($IsWindows) {
+            . ./scripts/toolchain.ps1
+            Use-Compiler
+          }
+          if ($env:QT_CACHE_HIT -ne 'true') {
+            ./scripts/qt-release.ps1 -SdkDirectory $env:OBLIQFORGE_QT_SDK -Jobs 4
+          }
+          ./scripts/build-release.ps1 -SdkDirectory $env:OBLIQFORGE_QT_SDK -OutputDirectory $env:OBLIQFORGE_RELEASE_OUTPUT -Repository $env:RELEASE_REPOSITORY -Jobs 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/obliqforge-release/archives/*
+            ${{ runner.temp }}/obliqforge-qt/downloads/*.tar.xz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ${{ matrix.platform }}-failure-logs
+          path: |
+            ${{ runner.temp }}/obliqforge-release/release-smoke-*/worker.log
+            ${{ runner.temp }}/obliqforge-release/release-smoke-*/*.txt
+            ${{ runner.temp }}/obliqforge-release/build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore

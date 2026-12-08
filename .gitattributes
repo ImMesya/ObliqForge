@@ -1,0 +1,4 @@
+# Patch byte digests are used by the dependency recipes.
+patches/**/*.patch -text
+patches/*.patch -text
+dependencies/fixture-buddha-LICENSE.md -text

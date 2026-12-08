@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "platform": "Windows x64, Ninja Release",
+  "adapter": "colmap-3.12.6_openmvs-2.4.0-boost/2",
+  "build_tools": {
+    "app_cmake": "4.3.1-msvc1",
+    "ninja": "1.13.2",
+    "windows_sdk": "10.0.26100.0",
+    "app_msvc": "19.44.35229",
+    "openmvs_cmake": "3.31.8",
+    "openmvs_msvc": "19.50.35739"
+  },
+  "licenses": {
+    "app": "AGPL-3.0-or-later",
+    "qtcore": "LGPLv3 or applicable GPL terms; bundled components separately",
+    "colmap": "BSD-3-Clause plus third-party notices, CPU VLFeat only",
+    "openmvs": "AGPL-3.0-or-later with attribution terms, bundled components separately",
+    "blender": "GPLv3 as a whole",
+    "fixture": "CC-BY-4.0"
+  },
+  "qt": {
+    "version": "6.8.5",
+    "source": "https://download.qt.io/archive/qt/6.8/6.8.5/submodules/qtbase-everywhere-opensource-src-6.8.5.tar.xz",
+    "sha256": "fc95010e94d8b1ec342eda9281fd278d5f096cf9ad8f1a0adfba9575438b0abc",
+    "compiler": "MSVC 19.44.35229",
+    "recipe": "scripts/qt.ps1"
+  },
+  "colmap": {
+    "version": "3.12.6",
+    "source": "https://github.com/colmap/colmap",
+    "commit": "4d5b60e19ad268072adaf1267d21fa38a9a828ca",
+    "compiler": "MSVC 19.44.35229",
+    "depends": "dependencies/colmap-packages.json",
+    "recipe": "scripts/colmap.ps1",
+    "gpu": false,
+    "download": false
+  },
+  "openmvs": {
+    "version": "2.4.0",
+    "source": "https://github.com/cdcseacave/openMVS",
+    "commit": "58117204c86bbb11a0b25b26a8987676cf11274d",
+    "recipe": "scripts/openmvs-build.ps1",
+    "build_lock": "dependencies/openmvs/profile.lock.json",
+    "nvcc": "13.2.51",
+    "cuda_arch": 86
+  },
+  "fixture": "dependencies/fixture-buddha.json",
+  "validation": {
+    "script": "tests/e2e/check_master.py",
+    "sha256": "ac7b936ccac59a683a4f4db79fea4e4801345535d76fe4dede501cb4de50f2b7",
+    "fixture_manifest_sha256": "81ad9ea34036d2347e3bf5da3217cb1247d8578db5bba29926401f931178441f"
+  },
+  "patch_sha256": {
+    "patches/colmap-cpu.patch": "d0c9c36f02cc897cf2735d6124988f226e5f306edda42642d37e9161019e2f9d",
+    "patches/openmvs/01-boost-graph.patch": "45b956eaaea355da349fbf5ec515d97c5f39b8d741606e291e95c2689644305c",
+    "patches/openmvs/02-depthmap-evidence.patch": "df245dea9f1818e872b5c20e90c51f9d674626086eac004e7bdbc4121311688e",
+    "patches/openmvs/03-seam-color-sampler.patch": "19b0baeb4694f41b99d1a4cf72cb66a1e552e17dea2d3c51f7bf06f75b9a4a9e"
+  },
+  "executables": {
+    "cpu/colmap": {
+      "file": "colmap.exe",
+      "version": "3.12.6 CPU VLFeat, v143",
+      "sha256": "83faf3c0b6c6d6ece01674b847c50582fb6d836edccbec17d0754073d76dc461"
+    },
+    "cpu/InterfaceCOLMAP": {
+      "file": "InterfaceCOLMAP.exe",
+      "version": "OpenMVS 2.4.0 + Boost + seam fix eeedab7 (cpu)",
+      "sha256": "ea4cb539294e0f03b2fa75db02d7a6c80b78f78b2b511e41987dac86ba46f0d9"
+    },
+    "cpu/DensifyPointCloud": {
+      "file": "DensifyPointCloud.exe",
+      "version": "OpenMVS 2.4.0 + Boost + seam fix eeedab7 (cpu)",
+      "sha256": "d6b61642edc1b340b0af16f70731691bb86a47c9cfb4a971c74c1bade8f2e4c4"
+    },
+    "cpu/ReconstructMesh": {
+      "file": "ReconstructMesh.exe",
+      "version": "OpenMVS 2.4.0 + Boost + seam fix eeedab7 (cpu)",
+      "sha256": "3b280390fb2686a5fb116e7b961d8a11639131e8ac125492ba058949b2953b6e"
+    },
+    "cpu/TextureMesh": {
+      "file": "TextureMesh.exe",
+      "version": "OpenMVS 2.4.0 + Boost + seam fix eeedab7 (cpu)",
+      "sha256": "4bac4321859be243ff2039d8a67aa61043f954027d747716a271e511e19e3af3"
+    },
+    "cpu/blender": {
+      "file": "blender.exe",
+      "version": "5.2.3 LTS",
+      "sha256": "e546b2a0d81ae19bd5b306b668733102d91d23db2e2be02d68b7ecbe548af0a1"
+    },
+    "cuda/colmap": {
+      "file": "colmap.exe",
+      "version": "3.12.6 CPU VLFeat, v143",
+      "sha256": "83faf3c0b6c6d6ece01674b847c50582fb6d836edccbec17d0754073d76dc461"
+    },
+    "cuda/InterfaceCOLMAP": {
+      "file": "InterfaceCOLMAP.exe",
+      "version": "OpenMVS 2.4.0 + Boost + seam fix eeedab7 (cuda)",
+      "sha256": "51ecd482bd70be73b8f21c7555a0f6873d70138e2adf3ce124af5ecf2679d565"
+    },
+    "cuda/DensifyPointCloud": {
+      "file": "DensifyPointCloud.exe",
+      "version": "OpenMVS 2.4.0 + Boost + seam fix eeedab7 (cuda)",
+      "sha256": "0596decd9b72f3126d7078858df8f317b37db3bb8854174e722e00b1a0f6d4b7"
+    },
+    "cuda/ReconstructMesh": {
+      "file": "ReconstructMesh.exe",
+      "version": "OpenMVS 2.4.0 + Boost + seam fix eeedab7 (cuda)",
+      "sha256": "d79e4650d2c652a366ca47738f34ea882fc6ca8d6f350a47c6646d7b686ebd37"
+    },
+    "cuda/TextureMesh": {
+      "file": "TextureMesh.exe",
+      "version": "OpenMVS 2.4.0 + Boost + seam fix eeedab7 (cuda)",
+      "sha256": "8ccc9682c5eaf267b3f94c3817db70dca79e60f6409df79882c47776fdccaee5"
+    },
+    "cuda/blender": {
+      "file": "blender.exe",
+      "version": "5.2.3 LTS",
+      "sha256": "e546b2a0d81ae19bd5b306b668733102d91d23db2e2be02d68b7ecbe548af0a1"
+    },
+    "app": {
+      "file": "obliqforge-reconstruct.exe",
+      "sha256": "0eb63c3aa16e9d4868215fe4984f0afac8a3cab1aa08fa84cff8e841ef545732"
+    },
+    "qtcore": {
+      "file": "Qt6Core.dll",
+      "version": "6.8.5",
+      "sha256": "0ddc8052bbc61435dfd097e3d6f489a01f417670cfcc8f54bb05ccf3f002d6bc"
+    }
+  }
+}

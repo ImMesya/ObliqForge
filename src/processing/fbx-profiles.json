@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "adapter": "fbx-static-portable/1",
+  "profiles": [
+    {
+      "id": "fbx-static-interchange-v1",
+      "version": 1,
+      "input_frames": ["z_up_y_forward", "y_up_minus_z_forward"],
+      "output_frame": {"up": "+Y", "forward": "-Z", "handedness": "right", "unit": "centimeter", "fbx_unit_scale_factor": 1.0},
+      "blender_to_output_rotation": [[1,0,0],[0,0,1],[0,-1,0]],
+      "exporter_axes": {"axis_up": "Y", "axis_forward": "-Z"},
+      "source_normal_convention": "OpenGL",
+      "normal_convention": "OpenGL",
+      "normal_conversion": "none",
+      "triangulation": "stored frozen runtime triangles; no modifiers or new triangulation",
+      "normals": "preserve split corner normals",
+      "tangents": "export serial native Mikk and verify raw FBX; importer recomputation is checked separately",
+      "export_coordinate_policy": "native-global-matrix-no-normal-reencode/1",
+      "viewer_basis_policy": "serialized-fbx-basis-on-verified-imported-corners/1",
+      "native_import_basis_policy": "Measure against unchanged tolerance; failed_tolerance remains quality_limited even when preserved FBX viewer basis passes",
+      "material_policy": "external relative color and normal; AO and explicit roughness/metallic in materials.json",
+      "color_alpha_policy": "discard-unused-coverage-alpha-for-opaque-material/1; require explicit source shader alpha1, preserve every RGB integer and color metadata",
+      "target_engine": "generic interchange",
+      "target_engine_import_status": "unverified"
+    },
+    {
+      "id": "fbx-unreal-static-v1",
+      "version": 1,
+      "input_frames": ["z_up_y_forward", "y_up_minus_z_forward"],
+      "output_frame": {"up": "+Z", "forward": "+X", "handedness": "right", "unit": "centimeter", "fbx_unit_scale_factor": 1.0},
+      "blender_to_output_rotation": [[0,1,0],[-1,0,0],[0,0,1]],
+      "exporter_axes": {"axis_up": "Z", "axis_forward": "X"},
+      "source_normal_convention": "OpenGL",
+      "normal_convention": "DirectX",
+      "normal_conversion": "G_export = channel_max - G_source; X/Z and source image unchanged",
+      "triangulation": "stored frozen runtime triangles; no modifiers or new triangulation",
+      "normals": "preserve split corner normals",
+      "tangents": "export serial native Mikk and verify raw FBX; importer recomputation is checked separately",
+      "export_coordinate_policy": "native-global-matrix-no-normal-reencode/1",
+      "viewer_basis_policy": "serialized-fbx-basis-on-verified-imported-corners/1",
+      "native_import_basis_policy": "Measure against unchanged tolerance; failed_tolerance remains quality_limited even when preserved FBX viewer basis passes",
+      "material_policy": "external relative color and normal; AO and explicit roughness/metallic in materials.json",
+      "color_alpha_policy": "discard-unused-coverage-alpha-for-opaque-material/1; require explicit source shader alpha1, preserve every RGB integer and color metadata",
+      "target_engine": "Unreal Static Mesh",
+      "target_engine_frame": {"up": "+Z", "forward": "+X", "handedness": "left", "unit": "centimeter"},
+      "target_engine_frame_policy": "Right-handed FBX to left-handed Unreal conversion belongs to the separately qualified importer; no negative export scale",
+      "target_engine_import_status": "unverified"
+    }
+  ]
+}

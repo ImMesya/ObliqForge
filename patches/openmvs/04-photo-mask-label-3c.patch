@@ -1,0 +1,21 @@
+diff --git a/libs/MVS/SceneTexture.cpp b/libs/MVS/SceneTexture.cpp
+--- a/libs/MVS/SceneTexture.cpp
++++ b/libs/MVS/SceneTexture.cpp
+@@ -474,7 +474,16 @@ bool MeshTexture::ListCameraFaces(FaceDataViewArr& facesDatas, float fOutlierThresh
+ 		if (nIgnoreMaskLabel >= 0) {
+ 			// import mask
+ 			BitMatrix bmask;
+-			DepthEstimator::ImportIgnoreMask(imageData, imageData.GetSize(), (uint8_t)OPTDENSE::nIgnoreMaskLabel, bmask, &rasterer.mask);
++			if (!DepthEstimator::ImportIgnoreMask(imageData, imageData.GetSize(), (uint8_t)nIgnoreMaskLabel, bmask, &rasterer.mask)) {
++				LOG("error: required texture mask could not be loaded: %s", imageData.GetMaskFileName().c_str());
++				#ifdef TEXOPT_USE_OPENMP
++				bAbort = true;
++				#pragma omp flush (bAbort)
++				continue;
++				#else
++				return false;
++				#endif
++			}
+ 		} else if (nIgnoreMaskLabel == -1) {
+ 			// creating mask to discard invalid regions created during image radial undistortion
+ 			rasterer.mask = DetectInvalidImageRegions(imageData.image);
