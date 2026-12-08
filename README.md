@@ -2,7 +2,7 @@
 
 ObliqForge turns overlapping photographs into textured 3D meshes that you can inspect, simplify, bake, and export. Studio, the command-line client, and the optional MCP bridge use the same local worker. COLMAP estimates the cameras with classical SIFT and structure from motion. OpenMVS builds the dense mesh, and Blender handles mesh preparation and independent import checks.
 
-![ObliqForge Studio showing the textured Buddha scan in the portable LOD viewer](docs/screenshots/studio-textured.png)
+[![ObliqForge Studio showing the textured Buddha scan at LOD0](docs/screenshots/studio-lod0-textured.png)](docs/screenshots/studio-lod0-textured.png)
 
 [Download for Windows or Linux](https://github.com/ImMesya/ObliqForge/releases/latest) · [Portable setup](docs/releases.md)
 
@@ -38,7 +38,7 @@ FBX export reuses a verified asset's fixed runtime triangles and baked maps. Pic
 
 The reference export of the four-level Buddha asset (35,812 / 17,999 / 8,999 / 4,500 triangles) passed independent FBX import, archive verification, and a separate Unreal 5.8.3 import. The source and exported set retain `quality_limited` for measured geometry and normal-fidelity limits. The mask-enabled reconstruction profile remains a candidate, and the historical strict desktop reload issue remains unresolved.
 
-![Side view of the textured Buddha scan in ObliqForge Studio](docs/screenshots/studio-side-view.png)
+[![Wireframe of the 8,999-triangle LOD2 mesh in ObliqForge Studio](docs/screenshots/studio-lod2-wireframe.png)](docs/screenshots/studio-lod2-wireframe.png)
 
 The screenshots show the reconstructed model from the [Buddha Dataset v1.0](https://doi.org/10.5281/zenodo.1203283) by Simone Gasparini, Fabien Castan, and Yann Lanthony, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
