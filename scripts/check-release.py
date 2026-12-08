@@ -26,7 +26,7 @@ def check_release(archive, desktop_only=False):
            if key not in {"QT_PLUGIN_PATH", "QML_IMPORT_PATH", "QML2_IMPORT_PATH"}}
     env.update(QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", OBLIQFORGE_NO_UPDATE_CHECK="1")
     if windows:
-        system = Path(env["SystemRoot"])
+        system = Path(os.environ["SystemRoot"])
         env["PATH"] = os.pathsep.join((str(system / "System32"), str(system)))
     else:
         xdg = Path(tempfile.mkdtemp(prefix="obliqforge-user-run-"))
