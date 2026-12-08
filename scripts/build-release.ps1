@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$SdkDirectory,
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$Repository,
+    [string]$QtArchives,
     [string]$RedistDirectory,
     [string]$LocalCpuProfile,
     [switch]$DesktopOnlySmoke,
@@ -18,7 +19,7 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $output) { throw "Choose a new release output directory: $output" }
 if ($IsWindows) {
     $platform = 'windows-x64'
-    if (!$RedistDirectory) {
+    if ($LocalCpuProfile -and !$RedistDirectory) {
         $RedistDirectory = Get-ChildItem -LiteralPath (Join-Path $env:VCToolsRedistDir 'x64') -Directory |
             Where-Object Name -Match '^Microsoft\.VC[0-9]+\.CRT$' | Select-Object -ExpandProperty FullName -First 1
     }
@@ -53,10 +54,10 @@ try {
     $env:QT_PLUGIN_PATH = $previousPluginPath
     cmake --install $build --prefix $stage
     $arguments = @('--stage', $stage, '--qt', $qt, '--sdk', $sdk, '--output', $archives, '--platform', $platform, '--version', $version)
-    if ($IsWindows) { $arguments += @('--redist', $RedistDirectory) }
+    if ($QtArchives) { $arguments += @('--qt-archives', (Resolve-Path -LiteralPath $QtArchives).Path) }
     if ($LocalCpuProfile) {
         if (!$IsWindows) { throw 'The local portable CPU package requires Windows x64' }
-        $arguments += @('--local-cpu-profile', (Resolve-Path -LiteralPath $LocalCpuProfile).Path)
+        $arguments += @('--redist', $RedistDirectory, '--local-cpu-profile', (Resolve-Path -LiteralPath $LocalCpuProfile).Path)
     }
     & $python "$PSScriptRoot/package-release.py" @arguments
     if ($LocalCpuProfile) {

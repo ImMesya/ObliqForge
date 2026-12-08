@@ -1,9 +1,6 @@
 name: Portable release
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -33,8 +30,10 @@ jobs:
         id: qt-cache
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/obliqforge-qt/install
-          key: qt-release-${{ matrix.runner }}-${{ hashFiles('dependencies/qt-1b.lock.json', 'scripts/qt-release.ps1', 'scripts/toolchain.ps1') }}
+          path: |
+            ${{ runner.temp }}/obliqforge-qt/install
+            ${{ runner.temp }}/obliqforge-qt/downloads
+          key: qt-release-with-sources-${{ matrix.runner }}-${{ hashFiles('dependencies/qt-1b.lock.json', 'scripts/qt-release.ps1', 'scripts/toolchain.ps1') }}
       - name: Set up Linux build and desktop libraries
         if: runner.os == 'Linux'
         run: |
@@ -63,7 +62,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
-          path: ${{ runner.temp }}/obliqforge-release/archives/*
+          path: |
+            ${{ runner.temp }}/obliqforge-release/archives/*
+            ${{ runner.temp }}/obliqforge-qt/downloads/*.tar.xz
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -74,35 +75,3 @@ jobs:
             ${{ runner.temp }}/obliqforge-release/release-smoke-*/*.txt
             ${{ runner.temp }}/obliqforge-release/build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
-
-  publish:
-    name: Publish both verified archives
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    concurrency:
-      group: stable-release-publish
-      cancel-in-progress: false
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: release-assets
-          merge-multiple: true
-      - name: Publish a GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          version="${RELEASE_TAG#v}"
-          windows="ObliqForge-$version-windows-x64.zip"
-          linux="ObliqForge-$version-linux-x64.tar.gz"
-          cd release-assets
-          sha256sum "$windows" "$linux" > SHA256SUMS.txt
-          gh release create "$RELEASE_TAG" "$windows" "$linux" SHA256SUMS.txt --verify-tag --draft --generate-notes --title "ObliqForge $version"
-          gh release edit "$RELEASE_TAG" --draft=false --latest

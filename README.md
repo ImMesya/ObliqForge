@@ -4,6 +4,8 @@ ObliqForge turns overlapping photographs into textured 3D meshes that you can in
 
 ![ObliqForge Studio showing the textured Buddha scan in the portable LOD viewer](docs/screenshots/studio-textured.png)
 
+[Download for Windows or Linux](https://github.com/ImMesya/ObliqForge/releases/latest) · [Portable setup](docs/releases.md)
+
 ## Use Studio
 
 1. Open Studio, create a project, and add a set of overlapping photos.
