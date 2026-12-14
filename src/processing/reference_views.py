@@ -2126,12 +2126,117 @@ def partial_reference_hull(views, constraints):
         if include_upper_bar(field, grid, part, spacing, neck_cameras=cameras)
     ]
     constraints["thin_attachments"] = attachment_subvolume(field, grid, views, cameras)
+    continued = positive_partial_top(grid[:, :, -1] + [0, 0, spacing[2]], distances, cameras)
+    constraints["upper_lattice_boundary"] = {
+        "supported_on_boundary": int(np.count_nonzero(field[:, :, -1] > 0)),
+        "strictly_supported_one_cell_beyond": int(np.count_nonzero(continued)),
+        "spacing": float(spacing[2]),
+    }
     field[[0, -1], :, :] = field[:, [0, -1], :] = field[:, :, [0, -1]] = -5
     vs, fs = isosurface(field, origin, spacing, constraints)
     constraints["observed_roles"] = sorted(views)
     constraints["missing_roles"] = sorted(set(VIEWS) - views.keys())
     constraints["dimensions_before_carving"] = bounds.tolist()
     return vs, fs, cameras, angles
+
+
+def positive_partial_top(points, distances, cameras):
+    return np.logical_and.reduce([
+        silhouette_samples(points, distances[role], cam) > 0
+        for role, cam in cameras.items()
+    ])
+
+
+def calibrated_reference_frame(calibration):
+    fields = ("width_mm", "depth_mm", "height_mm", "frame_width_mm")
+    require(isinstance(calibration, dict) and set(calibration) == set(fields),
+            "Calibrated reference views require width, depth, height and frame width in millimeters.")
+    values = [calibration[key] for key in fields]
+    require(all(type(value) in (int, float) and math.isfinite(value) and value > 0 for value in values),
+            "Calibrated reference dimensions and frame width must be finite positive numbers.")
+    w, d, h, frame = map(float, values)
+    require(0.05 <= min(w, d, h) / max(w, d, h) and max(w, d, h) < 1e8,
+            "Calibration dimensions are outside the supported range.")
+    require(frame > math.hypot(w, d), "The shared orthographic frame must be wider than the object diagonal.")
+    return np.array([w / h, d / h, 1.]), frame / h
+
+
+def calibrated_reference_hull(views, calibration, evidence):
+    """Use one declared, centered orthographic rig and validate the original framing."""
+    require(set(views) == set(VIEWS),
+            "Calibrated mode requires exactly eight named views, with no extra high-angle image.")
+    require(len({view.rgb.shape[:2] for view in views.values()}) == 1,
+            "Calibrated images must have identical canvas sizes.")
+    bounds, frame_width = calibrated_reference_frame(calibration)
+    angles = {role: ({"left_front": -45, "right_front": 45}.get(role, YAWS.get(role, 0)), 0)
+              for role in views}
+    cameras = {}
+    framing = {}
+    for role, view in views.items():
+        # World frame is centered on the declared bounding box. The image crop
+        # remains in full-canvas coordinates, so its offset cannot rescale a view.
+        height, width = view.rgb.shape[:2]
+        step = frame_width / width
+        image_center = (np.array([width, height]) - 1) * 0.5
+        lo, hi = (view.box * view.step).reshape(2, 2)
+        cam = object.__new__(Projection)
+        cam.matrix = axes(role, *angles[role])
+        center = cam.matrix[:2, 2] * 0.5
+        cam.lo = center + (lo - image_center) * step
+        cam.span = (hi - lo) * step
+        cameras[role] = cam
+        if role in ("left_front", "right_front"):
+            continue
+        expected_half_span = np.abs(cam.matrix[:2]) @ bounds * 0.5
+        extent_error = np.maximum(np.abs(cam.lo - center + expected_half_span),
+                                  np.abs(cam.lo + cam.span - center - expected_half_span))
+        tolerance = 3.0 * view.step * step + expected_half_span * 0.04
+        require(np.all(extent_error <= tolerance),
+                f"{role}: the silhouette disagrees with the declared dimensions or common frame. "
+                "Check the camera direction, canvas center, dimensions and orthographic width.")
+        framing[role] = {
+            "max_endpoint_error_mm": float(extent_error.max() * calibration["height_mm"]),
+            "max_allowed_endpoint_error_mm": float(tolerance.max() * calibration["height_mm"]),
+        }
+
+    grid, origin, spacing = lattice(bounds, 165)
+    distances = {role: silhouette_distance(grid_mask(view, 320)) for role, view in views.items()}
+    field = np.empty(grid.shape[:3], np.float32)
+    for start in range(0, len(grid), 4):
+        points = grid[start:start + 4]
+        fields = [silhouette_samples(points, distances[role], cam) for role, cam in cameras.items()]
+        field[start:start + 4] = np.minimum.reduce(fields) + 0.25
+    # A surface reaching the outer sample is a framing error. Forcing these
+    # samples negative would convert a dimensional mismatch into a flat cut.
+    for axis in range(3):
+        require(np.take(field, [0, -1], axis=axis).max() < 0,
+                "The calibrated object exceeds the reconstruction frame. Check the declared measurements.")
+    vertices, faces = isosurface(field, origin, spacing, evidence)
+    evidence["calibration"] = {
+        "type": "centered_orthographic_v1", "parameters": calibration,
+        "axial_frame_checks": framing,
+        "nominal_mm_per_model_unit": calibration["height_mm"],
+        "reconstructed_bounds_mm": (np.ptp(vertices, axis=0) * calibration["height_mm"]).tolist(),
+    }
+    evidence["observed_roles"] = list(views)
+    evidence["missing_roles"] = []
+    return vertices, faces, cameras, angles
+
+
+def reference_quality_notes(views, cameras, constraints):
+    warnings = []
+    boundary = constraints.get("upper_lattice_boundary", {})
+    if boundary.get("supported_on_boundary", 0) >= 16 and boundary.get("strictly_supported_one_cell_beyond", 0) >= 16:
+        warnings.append("upper_hull_truncation")
+    if constraints.get("missing_roles") and {"left_front", "right_front"} <= cameras.keys():
+        cosine = cameras["left_front"].matrix[2] @ cameras["right_front"].matrix[2]
+        separation = math.degrees(math.acos(float(np.clip(cosine, -1, 1))))
+        if separation < 12.0:
+            warnings.append("close_oblique_poses")
+    else:
+        separation = None
+    return {"used_view_count": len(views), "oblique_separation_degrees": separation,
+            "warnings": warnings}
 
 
 def attachment_candidates(view):
@@ -8750,7 +8855,7 @@ def end_glazing(views, cameras, strips):
     return {}
 
 
-def bake(vs, fs, uv, normals, views, cameras, parts, bindings=None, size=2048):
+def bake(vs, fs, uv, normals, views, cameras, parts, bindings=None, size=2048, silhouette_minimum=0.62):
     # Record silhouette fit separately from visibility. An occluded face cannot borrow a foreground decal.
     depth = {}
     iou = {}
@@ -8768,10 +8873,10 @@ def bake(vs, fs, uv, normals, views, cameras, parts, bindings=None, size=2048):
         iou[role] = intersection_over_union(
             silhouette & observed, grid_mask(view, 150) & observed
         )
-    failed = [f"{r} {x:.4f}" for r, x in iou.items() if x < 0.62]
+    failed = [f"{r} {x:.4f}" for r, x in iou.items() if x < silhouette_minimum]
     require(
         not failed,
-        "Reference silhouette fit below 0.6200: "
+        f"Reference silhouette fit below {silhouette_minimum:.4f}: "
         + ", ".join(failed)
         + ". Check the named views and framing.",
     )
@@ -9387,18 +9492,23 @@ def build(request, directory):
     directory.mkdir()
     inputs = json.loads(request.read_text(encoding="utf-8"))
     profile, size, limit = reference_options(inputs.get("_mesh_options", {}))
+    calibration = inputs.get("_reference_calibration")
     roles = [r for r in (*VIEWS, "high_angle") if r in inputs]
     partial = set(roles) != set(VIEWS)
+    require(calibration is None or not partial,
+            "Calibrated mode requires exactly eight named views, with no extra high-angle image.")
     views = {r: View(inputs[r], r, light_surface=partial) for r in roles}
     register_cropped_sides(views)
-    fit = standing_insert(views) if not partial else None
+    fit = standing_insert(views) if not partial and calibration is None else None
     parts = {}
     constraints = {}
     bindings = {}
     socket = build_socket(views, fit) if fit is not None else None
-    frame = measured_frame(views) if not partial and socket is None else None
-    loft = evidence_loft(views) if not partial and frame is None and socket is None else None
-    if partial:
+    frame = measured_frame(views) if not partial and calibration is None and socket is None else None
+    loft = evidence_loft(views) if not partial and calibration is None and frame is None and socket is None else None
+    if calibration is not None:
+        vs, fs, cameras, angles = calibrated_reference_hull(views, calibration, constraints)
+    elif partial:
         vs, fs, cameras, angles = partial_reference_hull(views, constraints)
         registered_bars = list(constraints.get("connecting_bars", []))
         if "upper_bar" in constraints:
@@ -9442,7 +9552,8 @@ def build(request, directory):
                     checks[role]["selected"] = "baseline"
                     checks[role]["reason"] = "Refined camera did not support the measured end surface"
     atlas, iou, weights, unseen, sampling = bake(
-        vs, fs, uv, normals, views, cameras, parts, bindings, size
+        vs, fs, uv, normals, views, cameras, parts, bindings, size,
+        silhouette_minimum=0.90 if calibration is not None else 0.62,
     )
     if partial:
         if "horizontal_assembly" not in constraints:
@@ -9479,7 +9590,9 @@ def build(request, directory):
     save_image(directory / "reference-color.png", atlas)
     export(directory, obj, vs, fs, uv, normals, parts)
     report = {
-        "method": "reference_silhouettes_partial_v1" if partial else "reference_silhouettes_v5",
+        "method": "reference_silhouettes_calibrated_v1" if calibration is not None else (
+            "reference_silhouettes_partial_v1" if partial else "reference_silhouettes_v5"
+        ),
         "mesh_profile": profile,
         "mesh_optimization": reduction,
         "geometry": {
@@ -9497,6 +9610,7 @@ def build(request, directory):
         },
         "parts": parts,
         "detail_constraints": constraints,
+        "input_check": reference_quality_notes(views, cameras, constraints),
         "photo_projections": {
             role: {"box": view.box.tolist(), "step": view.step, "missing_rows": view.missing,
                    "removed_floor_pixels": view.shadow_pixels}

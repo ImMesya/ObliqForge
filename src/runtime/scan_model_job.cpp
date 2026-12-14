@@ -98,25 +98,31 @@ QJsonObject scanProcessingBinding(const QJsonObject &base) {
     return binding;
 }
 
-void performScanModelJob(const QString &project, const QJsonObject &job, const QJsonObject &config,
+void performModelJob(const QString &project, const QJsonObject &job, const QJsonObject &config,
     const std::shared_ptr<ProcessTree> &tree, JobOutcome &outcome) {
     Database database(project+"/obliqforge.sqlite");
     const QString id=job["job_id"].toString(),jobDir=project+"/jobs/"+id;
     const auto params=job["params"].toObject();
+    const bool external=job["type"]=="optimize_game_asset";
     auto acquisition=params;
     const QString mode=acquisition.take("mesh_profile").toString();
     const int limit=acquisition.take("triangle_limit").toInt();
     const int resolution=acquisition.take("texture_size").toInt(mode=="quality"?4096:mode=="game"?1024:2048);
     check(QStringList{"balanced","quality","game"}.contains(mode),"Invalid scan mesh profile");
     const auto photos=job["scan_photos"].toObject();
-    check(photos.size()>=3,"Missing pinned scan photos");
-    check(config["validator_sha256"]==job["scan_validator_sha256"],"Pinned scan validator changed");
     const auto profile=job["profile_binding"].toObject();
     const auto key=jsonHash({{"policy","overlapping-scan-source/v1"},{"params",acquisition},{"photos",photos},
         {"profile_sha256",profile["sha256"]},{"validator_sha256",job["scan_validator_sha256"]}});
     QJsonObject report{{"policy","scan-asset/v1"},{"mesh_profile",mode},{"texture_size",resolution},
         {"scan_master_key",key},{"photo_count",photos.size()},{"stages",QJsonArray{}},{"state","running"}};
-    auto save=[&]{durableWriteJson(jobDir+"/scan-model-report.json",report);};
+    if(external) {
+        report["policy"]="external-static-game-asset/v1";
+        report.remove("scan_master_key");
+        report.remove("photo_count");
+        report["input"] = QJsonObject{{"artifact_id",params["source_artifact_id"]},{"manifest_sha256",params["source_manifest_sha256"]}};
+        report["material_scope"]="Baked source color and tangent normal plus generated AO; one opaque material with uniform roughness and metallic";
+    }
+    auto save=[&]{durableWriteJson(jobDir+(external?"/game-asset-report.json":"/scan-model-report.json"),report);};
     auto progress=[&](const QString &stage,const QString &child=QString()) {
         auto parent=getJob(database.db,id);
         check(!tree->cancelled()&&parent["state"]!="cancel_requested","Scan workflow cancelled");
@@ -155,28 +161,39 @@ void performScanModelJob(const QString &project, const QJsonObject &job, const Q
     };
     try {
         progress("verify_inputs");save();
-        for(auto it=photos.begin();it!=photos.end();++it) {
-            check(!tree->cancelled(),"Scan workflow cancelled");
-            check(sha256(canonicalAllowed(project+"/"+it.value().toString(),{project+"/photos"}))==it.key(),"PINNED_PHOTO_CHANGED");
-        }
-        const auto mask=acquisition.value("photo_mask_inputs").toObject().value("mask_set").toObject();
-        if(!mask.isEmpty()) {
-            const auto item=registeredArtifact(project,mask["artifact_id"].toString());
-            check(item["manifest_sha256"]==mask["manifest_sha256"],"PINNED_MASK_SET_CHANGED");
-        }
         copyTree(binding["scripts_root"].toString(),jobDir+"/processing-scripts",binding["script_sha256"].toObject());
         binding["scripts_root"]=jobDir+"/processing-scripts";
-        auto master=findScanMaster(database.db,project,id,key,photos,acquisition,profile,job["scan_validator_sha256"]);
-        const bool reused=!master.isEmpty();
-        if(!reused) {
-            QJsonObject child{{"profile_binding",profile},{"profile_detail",job["profile_detail"]},{"roi_policy",job["roi_policy"]},
-                {"scan_photos",photos},{"scan_master_key",key}};
-            master=run("reconstruct",acquisition,child);
+        QJsonObject master;
+        if(external) {
+            master=registeredArtifact(project,params["source_artifact_id"].toString());
+            check(master["manifest_sha256"]==params["source_manifest_sha256"] &&
+                master["manifest"].toObject()["method"]=="external_mesh","PINNED_MODEL_CHANGED");
+            report["master_reused"]=true;
+        } else {
+            check(photos.size()>=3,"Missing pinned scan photos");
+            check(config["validator_sha256"]==job["scan_validator_sha256"],"Pinned scan validator changed");
+            for(auto it=photos.begin();it!=photos.end();++it) {
+                check(!tree->cancelled(),"Scan workflow cancelled");
+                check(sha256(canonicalAllowed(project+"/"+it.value().toString(),{project+"/photos"}))==it.key(),"PINNED_PHOTO_CHANGED");
+            }
+            const auto mask=acquisition.value("photo_mask_inputs").toObject().value("mask_set").toObject();
+            if(!mask.isEmpty()) {
+                const auto item=registeredArtifact(project,mask["artifact_id"].toString());
+                check(item["manifest_sha256"]==mask["manifest_sha256"],"PINNED_MASK_SET_CHANGED");
+            }
+            master=findScanMaster(database.db,project,id,key,photos,acquisition,profile,job["scan_validator_sha256"]);
+            const bool reused=!master.isEmpty();
+            if(!reused) {
+                QJsonObject child{{"profile_binding",profile},{"profile_detail",job["profile_detail"]},{"roi_policy",job["roi_policy"]},
+                    {"scan_photos",photos},{"scan_master_key",key}};
+                master=run("reconstruct",acquisition,child);
+                check(master["manifest"].toObject()["scan_master_key"]==key,"Scan source identity mismatch");
+            }
+            report["requested_acquisition_profile_sha256"]=profile["sha256"];
+            report["original_acquisition_profile_sha256"]=master["manifest"].toObject().value("profile_sha256");
+            report["master_reused"]=reused;
         }
-        if(!reused)check(master["manifest"].toObject()["scan_master_key"]==key,"Scan source identity mismatch");
-        report["requested_acquisition_profile_sha256"]=profile["sha256"];
-        report["original_acquisition_profile_sha256"]=master["manifest"].toObject().value("profile_sha256");
-        report["master_reused"]=reused;report["master_artifact_id"]=master["artifact_id"];save();
+        report["master_artifact_id"]=master["artifact_id"];save();
         const auto prepared=stage("prepare_mesh",master,{{"recipe",QJsonObject{}}});
         const int sourceCount=processingResult(prepared)["statistics"].toObject()["triangles"].toInt();
         check(sourceCount>0,"Empty prepared mesh");
@@ -190,52 +207,75 @@ void performScanModelJob(const QString &project, const QJsonObject &job, const Q
         target=std::min(target,ceiling);
         QJsonObject optimized;
         int capCorrections=0;
-        for(;;) {
-            optimized=stage("optimize_mesh",prepared,{{"triangle_budget",target}});
-            const auto result=processingResult(optimized);
-            const auto metrics=result["optimization"].toObject();
-            const int actual=result["statistics"].toObject()["triangles"].toInt();
-            check(actual>0,"Optimization produced an empty mesh");
-            const auto before=metrics["before"].toObject(),after=metrics["after"].toObject();
-            const bool topologyPreserved=after["nonmanifold_edges"].toInt()<=before["nonmanifold_edges"].toInt()
-                &&after["inconsistent_oriented_shared_edges"].toInt()<=before["inconsistent_oriented_shared_edges"].toInt();
-            const bool accurate=target==sourceCount||metrics["surface_error"].toObject()["passed"].toBool();
-            QJsonArray trials=report["optimization_trials"].toArray();
-            trials.append(QJsonObject{{"target",target},{"actual",actual},{"surface_passed",accurate},
-                {"edge_topology_preserved",topologyPreserved},{"artifact_id",optimized["artifact_id"]}});
-            report["optimization_trials"]=trials;save();
-            if(limit&&actual>limit) {
-                check(target>1&&capCorrections++<2,"Optimization cannot meet the explicit triangle limit");
-                target=std::max(1,target-(actual-limit)-2);
-                continue;
+        auto optimize=[&] {
+            for(;;) {
+                optimized=stage("optimize_mesh",prepared,{{"triangle_budget",target}});
+                const auto result=processingResult(optimized);
+                const auto metrics=result["optimization"].toObject();
+                const int actual=result["statistics"].toObject()["triangles"].toInt();
+                check(actual>0,"Optimization produced an empty mesh");
+                const auto before=metrics["before"].toObject(),after=metrics["after"].toObject();
+                const bool topologyPreserved=(!external||after["boundary_edges"].toInt()<=before["boundary_edges"].toInt())
+                    &&after["nonmanifold_edges"].toInt()<=before["nonmanifold_edges"].toInt()
+                    &&after["inconsistent_oriented_shared_edges"].toInt()<=before["inconsistent_oriented_shared_edges"].toInt();
+                const bool accurate=target==sourceCount||metrics["surface_error"].toObject()["passed"].toBool();
+                QJsonArray trials=report["optimization_trials"].toArray();
+                trials.append(QJsonObject{{"target",target},{"actual",actual},{"surface_passed",accurate},
+                    {"edge_topology_preserved",topologyPreserved},{"artifact_id",optimized["artifact_id"]}});
+                report["optimization_trials"]=trials;save();
+                if(limit&&actual>limit) {
+                    check(target>1&&capCorrections++<2,"Optimization cannot meet the explicit triangle limit");
+                    target=std::max(1,target-(actual-limit)-2);
+                    continue;
+                }
+                if(external&&mode=="quality"&&target<ceiling)
+                    check(accurate&&topologyPreserved,"The Quality preset could not preserve the surface at the fallback budget");
+                if((accurate&&topologyPreserved)||target==ceiling||capCorrections)return;
+                target=int(std::min<qint64>(ceiling,qint64(target)*2));
             }
-            if((accurate&&topologyPreserved)||target==ceiling||capCorrections)break;
-            target=int(std::min<qint64>(ceiling,qint64(target)*2));
-        }
+        };
         const int padding=std::max(4,resolution/256);
         QJsonObject uv;
         QJsonObject uvOptions{{"resolution",resolution},{"padding_px",padding},{"uv_profile","legacy-smart66-v1"}};
         QStringList uvProfiles{"legacy-smart66-v1"};
         if(binding["scan_uv_fallback"]=="scan-smart32-v1")uvProfiles.append("scan-smart32-v1");
         if(binding["scan_uv_overlap_repair"]=="scan-split-overlap-v1")uvProfiles.append("scan-split-overlap-v1");
-        for(const auto &profile:uvProfiles) {
-            uvOptions["uv_profile"]=profile;
-            try {
-                uv=stage("unwrap_uv",optimized,uvOptions);
-                break;
-            } catch(const PipelineFailure &failure) {
-                if(failure.code!="UV_OVERLAP" || profile==uvProfiles.last() || tree->cancelled())throw;
-                report["uv_fallback_reason"]=failure.code;
-                save();
+        for(int budgetRetries=0;uv.isEmpty();++budgetRetries) {
+            optimize();
+            for(const auto &profile:uvProfiles) {
+                uvOptions["uv_profile"]=profile;
+                try {
+                    uv=stage("unwrap_uv",optimized,uvOptions);
+                    break;
+                } catch(const PipelineFailure &failure) {
+                    const bool badBasis=external&&QStringList{"UV_INVALID_TANGENT_FRAME","UV_ZERO_AREA"}.contains(failure.code);
+                    const bool badPadding=external&&failure.code=="UV_ISLAND_PADDING";
+                    if((failure.code!="UV_OVERLAP"&&!badBasis&&!badPadding)||tree->cancelled())throw;
+                    if(!report.contains("uv_fallback_reason"))report["uv_fallback_reason"]=failure.code;
+                    if(profile==uvProfiles.last()) {
+                        if(!badBasis||capCorrections||budgetRetries>=2)throw;
+                        // Quality starts with the full mesh and can reduce it to remove unstable triangles.
+                        // The reducing presets instead retain additional geometry on later attempts.
+                        const int next=mode=="quality"?std::min(target-1,int(sourceCount*(budgetRetries==0?.85:.65)))
+                            :int(std::min<qint64>(ceiling,qint64(target)*2));
+                        if(next<1||next==target)throw;
+                        auto changes=report["uv_budget_changes"].toArray();
+                        changes.append(QJsonObject{{"rejected_target",target},{"next_target",next},{"reason",failure.code}});
+                        report["uv_budget_changes"]=changes;
+                        target=next;
+                    }
+                    save();
+                }
             }
         }
+        const auto device=external?params["bake_device"].toString():QStringLiteral("gpu_preferred");
         const auto bake=stage("bake_textures",uv,{{"resolution",resolution},{"padding_px",padding},
-            {"device_policy","gpu_preferred"},{"allow_cpu_fallback",true}});
+            {"device_policy",device},{"allow_cpu_fallback",device=="gpu_preferred"}});
         const auto asset=stage("export_asset",bake,{{"format","both"},{"allow_unknown_scale",true},{"scale",1}});
         const auto manifest=asset["manifest"].toObject();
         check(manifest["kind"]=="asset_export"&&manifest["validation"].toObject()["status"]=="passed","Independent export verification failed");
         outcome.result={{"artifact_id",asset["artifact_id"]},{"kind","asset_export"},{"master_artifact_id",master["artifact_id"]},
-            {"master_reused",reused},{"mesh_profile",mode},{"quality_status",manifest["quality_status"]},{"texture_size",resolution},
+            {"master_reused",report["master_reused"]},{"mesh_profile",mode},{"quality_status",manifest["quality_status"]},{"texture_size",resolution},
             {"source_triangles",sourceCount},{"actual_triangles",processingResult(optimized)["statistics"].toObject()["triangles"]}};
         query(database.db,"BEGIN IMMEDIATE");
         try {

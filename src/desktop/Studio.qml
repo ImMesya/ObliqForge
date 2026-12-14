@@ -99,6 +99,8 @@ QtObject {
     function jobName(job) {
         return ({
                 import: qsTr("Import photos"),
+                import_mesh: qsTr("Import 3D model"),
+                optimize_game_asset: qsTr("Optimize game asset"),
                 reconstruct: qsTr("Reconstruct scan master"),
                 build_scan_model: qsTr("Build model"),
                 build_reference_model: qsTr("Build from reference views"),

@@ -15,7 +15,7 @@ StudioDialog {
     readonly property bool otherWorkspace: controller.error.includes("A worker already owns this user's runtime")
     readonly property bool blenderReady: controller.blenderLocation.executable_verified === true
     readonly property string scanProfile: Studio.scanProfileKey(controller, true)
-    readonly property var titles: [qsTr("Local worker"), qsTr("Modeling tools"), qsTr("Your first project")]
+    readonly property var titles: [qsTr("Local worker"), qsTr("Modeling tools"), qsTr("Import a model")]
 
     modal: true
     width: Math.min(600, parent.width - 24)
@@ -110,7 +110,7 @@ StudioDialog {
                         text: qsTr("Connect to the local worker")
                     }
                     BodyText {
-                        text: qsTr("The worker builds models on this computer. Studio starts the copy included with the app and connects to it automatically.")
+                        text: qsTr("The worker processes models on this computer. Studio starts the included worker and connects automatically.")
                     }
                     Label {
                         objectName: "setupWorkerStatus"
@@ -159,7 +159,7 @@ StudioDialog {
                     spacing: 8
                     SectionTitle { text: qsTr("Blender") }
                     BodyText {
-                        text: guide.blenderReady ? qsTr("Blender is ready to use in this workspace.") : qsTr("Choose an installed Blender for reference-view builds, or download the supported LTS version.")
+                        text: guide.blenderReady ? qsTr("Blender is ready to use in this workspace.") : qsTr("Choose an installed Blender for mesh optimization, UVs and texture baking, or download the supported LTS version.")
                     }
                     BodyText {
                         visible: guide.blenderReady
@@ -226,12 +226,14 @@ StudioDialog {
                         wrapMode: Text.WrapAnywhere
                     }
                     Rectangle {
+                        visible: guide.toolsOnly
                         Layout.fillWidth: true
                         implicitHeight: 1
                         color: Studio.divider
                     }
-                    SectionTitle { text: qsTr("Scan overlapping photos") }
+                    SectionTitle { visible: guide.toolsOnly; text: qsTr("Optional photo reconstruction") }
                     BodyText {
+                        visible: guide.toolsOnly
                         text: !controller.connected ? qsTr("Connect the worker to check the photo-set tools.")
                              : !guide.scanProfile ? qsTr("No complete photo-set profile was found. To scan overlapping photos, use the package that includes COLMAP and OpenMVS.")
                              : qsTr("COLMAP and OpenMVS are available in the %1 profile.").arg(guide.scanProfile) +
@@ -242,9 +244,9 @@ StudioDialog {
                     Layout.fillWidth: true
                     visible: guide.step === 2
                     spacing: 10
-                    SectionTitle { text: qsTr("Create a project or open a model") }
+                    SectionTitle { text: qsTr("Optimize your first model") }
                     BodyText {
-                        text: qsTr("In a new project, use Add photos, pick the build method and quality, then start the build. Open the finished model in Results.")
+                        text: qsTr("Create a project. In Optimize, import a static FBX or GLB, choose a preset, then select Optimize and bake. Compare fine details before exporting.")
                     }
                     BodyText {
                         text: qsTr("To view an existing result, open its ObliqForge project folder.")

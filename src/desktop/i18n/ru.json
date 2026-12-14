@@ -615,5 +615,10 @@
   "offset": "смещение",
   "required px": "Отступ, пикс.",
   "›  Custom project folder": "›  Другая папка проекта",
-  "▾  Custom project folder": "▾  Другая папка проекта"
+  "▾  Custom project folder": "▾  Другая папка проекта",
+  "Optimize a game model": "Оптимизируйте игровую модель",
+  "Create a project and import a static FBX or GLB.": "Создайте проект и импортируйте статический FBX или GLB.",
+  "Import an FBX or GLB in Optimize, or open a result.": "Импортируйте FBX или GLB в разделе Optimize либо откройте готовый результат.",
+  "Import a model": "Импорт модели",
+  "Optimize your first model": "Оптимизируйте первую модель"
 }

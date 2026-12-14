@@ -87,9 +87,10 @@ int main(int argc,char **argv){
     QGuiApplication app(argc,argv);app.setApplicationName("ObliqForge");app.setApplicationVersion(OBLIQFORGE_VERSION);
     app.setWindowIcon(QIcon(":/qt/qml/ObliqForge/brand/obliqforge_mark.png"));
     QCommandLineParser parser;parser.setApplicationDescription("ObliqForge desktop. Open without arguments to start the local workspace.");parser.addHelpOption();parser.addVersionOption();
-    parser.addOption({"release-smoke-test", "Load the workspace without a window, then exit"});
+    parser.addOption({"release-smoke-test", "Initialize a new explicit runtime and load Studio without a window"});
     parser.addOptions({{{"r","runtime"},"Local worker runtime directory","directory"},{{"p","project"},"Open this project directory","directory"},{{"a","artifact"},"Open this registered artifact after the project","uuid"},{"screenshot","Save a real rendered window after the model loads","file"},{"capture-sequence","Save textured, orbited and solid window captures and a report","new-directory"},{"capture-timeout","Capture deadline in seconds (1..600)","seconds","120"},{"quit-after-screenshot","Exit after saving screenshots"},{"acceptance-output","Run programmed production-QML acceptance without OS windows/input","new-directory"},{"acceptance-switch-project","Existing project to open during async master loading","directory"},{"acceptance-variant","Verified baked/export artifact to select and test final maps after master checks","uuid"},{"acceptance-material-smoke","Early fixture material smoke; skips project/load-race qualification"},{"acceptance-compare","Old exported variant for comparison at identical camera and material settings","uuid"},{"acceptance-remesh-source","Prepared analytic source in acceptance-switch-project for actual Stage 3A UI remesh","uuid"},{"acceptance-remesh-faces","Previously unused analytic remesh face target","count","384"},{"acceptance-remesh-seed","Declared analytic remesh seed","seed","17"}});parser.addOptions({{"reload-diagnostics-output","Bounded production renderer reload diagnostics without OS windows/input","new-directory"},{"reload-cycles","Controlled reload count (1..3)","count","3"},{"integrity-ui-output","Production integrity UI regression on isolated test copies","new-directory"},{"integrity-ui-corrupt","One to three declared corrupt test artifact IDs, comma separated","uuids"}});parser.addOption({"lods","Open a portable extracted lods.json without project or worker","file"});parser.addOptions({{"lod-acceptance-output","Run hidden programmed LOD acceptance","new-directory"},{"lod-acceptance-source","Submit real small LOD550/256 GPU16 request through production QML","uuid"},{"lod-acceptance-switch-project","Existing other project for resource-release regression","directory"},{"lod-acceptance-3b1","Require the complete four-level Buddha3B.1 identities and serialized clearance evidence"}});parser.addOption({"photo-mask-acceptance-output","Run hidden production photo-mask editor/publication acceptance","new-directory"});parser.addOption({"acceptance-fbx-profile","Run actual export-only production controls on a reserved existing source","profile"});parser.addOption({"acceptance-fbx-cache-reuse","Allow explicitly reported existing FBX cache reuse in production-control regression"});parser.addOption({"start-worker","Start or reuse the local worker for this workspace"});parser.addOption({"guided-acceptance","Check guided workspace with an explicit local test request","file"});parser.process(app);
     const bool defaultLaunch=app.arguments().size()==1;
+    const bool releaseSmoke=parser.isSet("release-smoke-test");
     if(!defaultLaunch && !parser.isSet("start-worker") && !parser.isSet("runtime") && !parser.isSet("lods")){qCritical("--runtime or a portable --lods manifest is required");return 2;}
     if(parser.isSet("start-worker") && parser.isSet("lods")){qCritical("A portable LOD viewer does not need a worker");return 2;}
 #if OBLIQFORGE_PORTABLE_RELEASE
@@ -98,10 +99,23 @@ int main(int argc,char **argv){
     const auto defaultRuntime = QDir::cleanPath(QCoreApplication::applicationDirPath()+"/../../.local/runtime-3D");
 #endif
     const QString runtimePath=parser.isSet("runtime") ? QFileInfo(parser.value("runtime")).absoluteFilePath() : defaultRuntime;
+    if (releaseSmoke && (!parser.isSet("runtime") || parser.isSet("start-worker") || parser.isSet("lods")
+        || QFileInfo::exists(runtimePath))) {
+        qCritical("Release smoke test requires a new --runtime directory and runs without starting a worker.");
+        return 2;
+    }
 #if OBLIQFORGE_PORTABLE_RELEASE
-    if (defaultLaunch || (parser.isSet("start-worker") && QFileInfo(runtimePath) == QFileInfo(defaultRuntime))) {
+    if (releaseSmoke || defaultLaunch || (parser.isSet("start-worker") && QFileInfo(runtimePath) == QFileInfo(defaultRuntime))) {
         try { preparePortableWorkspace(runtimePath); }
-        catch (const std::exception &error) { qWarning().noquote() << error.what(); }
+        catch (const std::exception &error) {
+            qWarning().noquote() << error.what();
+            if (releaseSmoke) return 3;
+        }
+    }
+#else
+    if (releaseSmoke) {
+        qCritical("Release smoke test requires a portable build.");
+        return 2;
     }
 #endif
     if(parser.isSet("screenshot")&&parser.isSet("capture-sequence")){qCritical("Select one capture mode");return 2;}
@@ -155,7 +169,6 @@ int main(int argc,char **argv){
                 setupWorkspace=options.value("guide_preferences").toString();
         }
     }
-    const bool releaseSmoke=parser.isSet("release-smoke-test");
     const bool testMode=acceptanceMode||reloadMode||integrityMode||lodMode||photoMode||parser.isSet("guided-acceptance")||releaseSmoke;
     if(testMode)controller.setPersistState(false);
     QElapsedTimer heartbeatClock;heartbeatClock.start();QTimer heartbeat;heartbeat.setInterval(40);

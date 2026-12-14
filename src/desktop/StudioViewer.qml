@@ -12,6 +12,7 @@ Rectangle {
     required property bool previous
     required property bool photosHidden
     required property bool photoAvailable
+    required property string emptyModelHint
     required property var photoAssignment
     signal revealPhotos
     signal choosePhoto
@@ -128,6 +129,7 @@ Rectangle {
                     }
                     StudioMenuItem {
                         id: gridToggle
+                        objectName: "studioViewportGrid"
                         text: qsTr("Viewport grid and axes")
                         checkable: true
                         checked: true
@@ -512,7 +514,7 @@ Rectangle {
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
                         color: Studio.secondary
-                        text: qsTr("Build a model or choose a completed result.")
+                        text: panel.emptyModelHint
                     }
                 }
             }

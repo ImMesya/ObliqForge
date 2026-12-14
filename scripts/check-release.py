@@ -31,13 +31,8 @@ def check_release(archive, desktop_only=False):
     else:
         xdg = Path(tempfile.mkdtemp(prefix="obliqforge-user-run-"))
         env["XDG_RUNTIME_DIR"] = str(xdg)
-    runtime, projects, photos, staging = (scratch / name for name in ("runtime", "projects", "photos", "staging"))
-    for directory in (runtime, projects, photos, staging):
-        directory.mkdir()
+    runtime = scratch / "runtime"
     config = runtime / "config.json"
-    config.write_text(json.dumps({"schema_version": 1, "runtime_dir": runtime.as_posix(),
-        "write_roots": [projects.as_posix()], "read_roots": [photos.as_posix()],
-        "staging_root": staging.as_posix(), "minimum_free_bytes": 0, "profiles": {}}), encoding="utf-8")
 
     def run(binary, log_name, *arguments):
         result = subprocess.run([str(install / (binary + extension)), *arguments], cwd=scratch, env=env,
@@ -50,14 +45,19 @@ def check_release(archive, desktop_only=False):
     if version.returncode or version.stdout.strip() != f"ObliqForge {expected}":
         raise RuntimeError(f"Unexpected packaged version. See {scratch / 'version.txt'}")
 
-    def check_desktop():
-        desk = run("obliqforge", "desktop", "--runtime", str(runtime), "--release-smoke-test")
-        if desk.returncode or any(word in desk.stderr for word in ("ReferenceError:", "TypeError:", "QQmlApplicationEngine failed")):
-            raise RuntimeError(f"Studio QML startup failed. See {scratch / 'desktop.txt'}")
+    desk = run("obliqforge", "desktop", "--runtime", str(runtime), "--release-smoke-test")
+    if desk.returncode or any(word in desk.stderr for word in ("ReferenceError:", "TypeError:", "QQmlApplicationEngine failed")):
+        raise RuntimeError(f"Studio startup failed. See {scratch / 'desktop.txt'}")
+    if not config.is_file():
+        raise RuntimeError(f"Studio did not create {config}. Build the archive with the release-x64 preset.")
+    settings = json.loads(config.read_text(encoding="utf-8"))
+    projects = scratch / "projects"
+    if (settings["schema_version"] != 1 or Path(settings["runtime_dir"]).resolve() != runtime.resolve()
+            or [Path(root).resolve() for root in settings["write_roots"]] != [projects.resolve()] or not projects.is_dir()):
+        raise RuntimeError(f"Studio prepared an unexpected workspace. See {config}")
 
     if desktop_only:
-        check_desktop()
-        print(f"Verified {archive.name}: extracted Studio version and QML startup")
+        print(f"Verified {archive.name}: extracted Studio version, fresh workspace, and QML startup")
         return
     with (scratch / "worker.log").open("w", encoding="utf-8") as log:
         worker = subprocess.Popen([str(install / ("obliqforge-worker" + extension)), "--config", str(config)],
@@ -77,7 +77,6 @@ def check_release(archive, desktop_only=False):
             created = run("obliqforge-cli", "create-project", "--runtime", str(runtime), "create_project", "--params", params, "--json")
             if created.returncode or not (project / "project.json").is_file():
                 raise RuntimeError(f"Project creation failed. See {scratch / 'create-project.txt'}")
-            check_desktop()
         finally:
             if worker.poll() is None:
                 worker.terminate()
@@ -86,7 +85,7 @@ def check_release(archive, desktop_only=False):
             except subprocess.TimeoutExpired:
                 worker.kill()
                 worker.wait(timeout=10)
-    print(f"Verified {archive.name}: extracted Studio, worker, CLI, project creation, and QML startup")
+    print(f"Verified {archive.name}: extracted Studio, fresh workspace, worker, CLI, and project creation")
 
 
 if __name__ == "__main__":

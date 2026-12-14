@@ -15,6 +15,28 @@ import reference_views as reference  # noqa: E402
 
 
 class ReferenceGeometryChecks(unittest.TestCase):
+    def test_calibration_requires_a_shared_frame_wider_than_the_diagonal(self):
+        calibration = dict(width_mm=450, depth_mm=600, height_mm=950, frame_width_mm=1200)
+        bounds, frame = reference.calibrated_reference_frame(calibration)
+        np.testing.assert_allclose(bounds, [450/950, 600/950, 1])
+        self.assertAlmostEqual(frame, 1200/950)
+        for overrides in ({"frame_width_mm": 750}, {"width_mm": 0}, {"height_mm": True}):
+            with self.assertRaises(ValueError):
+                reference.calibrated_reference_frame(calibration | overrides)
+        with self.assertRaisesRegex(ValueError, "eight named views"):
+            reference.calibrated_reference_hull({"front": object()}, calibration, {})
+
+    def test_truncation_warning_requires_support_on_and_beyond_the_boundary(self):
+        cameras = {name: SimpleNamespace(matrix=reference.axes(name, yaw, 0))
+                   for name, yaw in (("left_front", 18), ("right_front", 25))}
+        info = {"missing_roles": ["top"], "upper_lattice_boundary": {
+            "supported_on_boundary": 150, "strictly_supported_one_cell_beyond": 0}}
+        report = reference.reference_quality_notes(cameras, cameras, info)
+        self.assertEqual(report["warnings"], ["close_oblique_poses"])
+        info["upper_lattice_boundary"]["strictly_supported_one_cell_beyond"] = 18
+        report = reference.reference_quality_notes(cameras, cameras, info)
+        self.assertEqual(report["warnings"], ["upper_hull_truncation", "close_oblique_poses"])
+
     def test_captured_detail_cannot_overwrite_a_packed_chart(self):
         full = np.array([[[0., 0.], [1., 0.], [1., 1.]], [[0., 0.], [1., 1.], [0., 1.]]])
         self.assertIsNone(reference.unused_chart_rectangle(full, 128))

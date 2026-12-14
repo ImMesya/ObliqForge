@@ -19,6 +19,16 @@ QStringList existingRoots(const QJsonArray &entries) {
 bool photograph(const QFileInfo &file) {
     return QStringList{"jpg","jpeg","png"}.contains(file.suffix().toLower());
 }
+bool inReadRoot(const QString &path,const QStringList &roots) {
+#ifdef Q_OS_WIN
+    constexpr auto pathCase = Qt::CaseInsensitive;
+#else
+    constexpr auto pathCase = Qt::CaseSensitive;
+#endif
+    for(const auto &root:roots)
+        if(path.compare(root,pathCase)==0 || path.startsWith(root+"/",pathCase))return true;
+    return false;
+}
 }
 
 WorkspaceFolders workspaceFolders(const QString &configFile,const QString &runtime) {
@@ -50,15 +60,7 @@ QStringList preparePhotoSelection(const QStringList &paths,const WorkspaceFolder
     for(const auto &path:paths) {
         const auto full=QFileInfo(path).canonicalFilePath();
         check(!full.isEmpty(),"Cannot find the selection: "+path);
-        bool inside=false;
-#ifdef Q_OS_WIN
-        constexpr auto pathCase = Qt::CaseInsensitive;
-#else
-        constexpr auto pathCase = Qt::CaseSensitive;
-#endif
-        for(const auto &root:folders.readable)
-            if(full.compare(root,pathCase)==0 || full.startsWith(root+"/",pathCase)) {inside=true;break;}
-        approved=approved && inside;
+        approved=approved && inReadRoot(full,folders.readable);
         requestSize+=path.toUtf8().size()+8;
     }
     if(approved && requestSize<48000) return paths;
@@ -102,4 +104,22 @@ QStringList preparePhotoSelection(const QStringList &paths,const WorkspaceFolder
     writeJson(batch.filePath("selection.json"),{{"sources",QJsonArray::fromStringList(sources)},{"files",count}});
     batch.setAutoRemove(false); // The worker needs this source for queued jobs and retries.
     return {images};
+}
+
+QString prepareMeshSelection(const QString &path,const WorkspaceFolders &folders) {
+    const QFileInfo source(path);
+    check(source.isFile() && !source.isSymLink() && QStringList{"fbx","glb"}.contains(source.suffix().toLower()),
+          "Choose a static FBX or GLB file");
+    check(source.size()>0 && source.size()<=512LL*1024*1024,"Model file must be between 1 byte and 512 MiB");
+    const auto canonical=source.canonicalFilePath();
+    if(inReadRoot(canonical,folders.readable))return canonical;
+    check(!folders.inbox.isEmpty(),"The worker has no configured intake directory for model files");
+    QTemporaryDir batch(QDir(folders.inbox).filePath("desktop-mesh-XXXXXX"));
+    check(batch.isValid(),"Cannot create a local model intake folder");
+    const QStorageInfo disk(batch.path());
+    check(disk.isReady() && disk.bytesAvailable()-source.size()>=folders.reserve,"Insufficient free disk space for model intake");
+    const auto target=batch.filePath(source.fileName());
+    check(QFile::copy(canonical,target),"Could not copy the selected model to the workspace");
+    batch.setAutoRemove(false);
+    return target;
 }

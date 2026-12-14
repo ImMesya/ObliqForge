@@ -444,6 +444,28 @@
       "mcp_input": {
         "$ref": "#/$defs/mcp_build_scan_model_params"
       }
+    },
+    "import_mesh": {
+      "request": {
+        "$ref": "#/$defs/import_mesh_request"
+      },
+      "response": {
+        "$ref": "#/$defs/import_mesh_response"
+      },
+      "mcp_input": {
+        "$ref": "#/$defs/mcp_import_mesh_params"
+      }
+    },
+    "optimize_game_asset": {
+      "request": {
+        "$ref": "#/$defs/optimize_game_asset_request"
+      },
+      "response": {
+        "$ref": "#/$defs/optimize_game_asset_response"
+      },
+      "mcp_input": {
+        "$ref": "#/$defs/mcp_optimize_game_asset_params"
+      }
     }
   },
   "x-provenance": {
@@ -2317,7 +2339,8 @@
             "photo_masks",
             "masks",
             "export",
-            "scan-model"
+            "scan-model",
+            "game-asset"
           ]
         },
         "report": {
@@ -2384,7 +2407,9 @@
             "edit_mask_set",
             "export_mask_set",
             "build_reference_model",
-            "build_scan_model"
+            "build_scan_model",
+            "import_mesh",
+            "optimize_game_asset"
           ]
         },
         "kind": {
@@ -2405,7 +2430,9 @@
             "edit_mask_set",
             "export_mask_set",
             "build_reference_model",
-            "build_scan_model"
+            "build_scan_model",
+            "import_mesh",
+            "optimize_game_asset"
           ]
         },
         "state": {
@@ -2521,7 +2548,9 @@
             "edit_mask_set",
             "export_mask_set",
             "build_reference_model",
-            "build_scan_model"
+            "build_scan_model",
+            "import_mesh",
+            "optimize_game_asset"
           ]
         },
         "kind": {
@@ -2542,7 +2571,9 @@
             "edit_mask_set",
             "export_mask_set",
             "build_reference_model",
-            "build_scan_model"
+            "build_scan_model",
+            "import_mesh",
+            "optimize_game_asset"
           ]
         },
         "state": {
@@ -3099,7 +3130,9 @@
               "list_export_profiles",
               "plan_export",
               "build_reference_model",
-              "build_scan_model"
+              "build_scan_model",
+              "import_mesh",
+              "optimize_game_asset"
             ]
           }
         },
@@ -3623,7 +3656,9 @@
             "edit_mask_set",
             "export_mask_set",
             "build_reference_model",
-            "build_scan_model"
+            "build_scan_model",
+            "import_mesh",
+            "optimize_game_asset"
           ]
         },
         "kind": {
@@ -3644,7 +3679,9 @@
             "edit_mask_set",
             "export_mask_set",
             "build_reference_model",
-            "build_scan_model"
+            "build_scan_model",
+            "import_mesh",
+            "optimize_game_asset"
           ]
         },
         "state": {
@@ -3778,7 +3815,9 @@
             "edit_mask_set",
             "export_mask_set",
             "build_reference_model",
-            "build_scan_model"
+            "build_scan_model",
+            "import_mesh",
+            "optimize_game_asset"
           ]
         },
         "kind": {
@@ -3799,7 +3838,9 @@
             "edit_mask_set",
             "export_mask_set",
             "build_reference_model",
-            "build_scan_model"
+            "build_scan_model",
+            "import_mesh",
+            "optimize_game_asset"
           ]
         },
         "state": {
@@ -4577,6 +4618,12 @@
         },
         {
           "$ref": "#/$defs/build_scan_model_request"
+        },
+        {
+          "$ref": "#/$defs/import_mesh_request"
+        },
+        {
+          "$ref": "#/$defs/optimize_game_asset_request"
         }
       ]
     },
@@ -11177,6 +11224,237 @@
       ],
       "additionalProperties": true,
       "description": "One request, not a batch or notification. Unknown params are rejected. JSON-RPC envelope extensions are ignored by the current worker."
+    },
+    "mcp_import_mesh_params": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "project_id",
+        "path",
+        "idempotency_key"
+      ],
+      "additionalProperties": false
+    },
+    "import_mesh_params": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "api_version": {
+          "type": "integer",
+          "const": 1
+        }
+      },
+      "required": [
+        "project_id",
+        "path",
+        "idempotency_key",
+        "api_version"
+      ],
+      "additionalProperties": false
+    },
+    "import_mesh_request": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "method": {
+          "const": "import_mesh"
+        },
+        "params": {
+          "$ref": "#/$defs/import_mesh_params"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "additionalProperties": true,
+      "description": "One request, not a batch or notification. Unknown params are rejected. JSON-RPC envelope extensions are ignored by the current worker."
+    },
+    "import_mesh_response": {
+      "$ref": "#/$defs/import_photos_response"
+    },
+    "mcp_optimize_game_asset_params": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "mesh_profile": {
+          "type": "string",
+          "enum": [
+            "balanced",
+            "game",
+            "quality"
+          ],
+          "default": "balanced"
+        },
+        "triangle_limit": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 1000000
+        },
+        "texture_size": {
+          "type": "integer",
+          "enum": [
+            1024,
+            2048,
+            4096
+          ]
+        },
+        "source_artifact_id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "bake_device": {
+          "enum": [
+            "gpu_preferred",
+            "gpu_required",
+            "cpu_only"
+          ]
+        }
+      },
+      "required": [
+        "project_id",
+        "source_artifact_id",
+        "idempotency_key"
+      ],
+      "additionalProperties": false
+    },
+    "optimize_game_asset_params": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "mesh_profile": {
+          "type": "string",
+          "enum": [
+            "balanced",
+            "game",
+            "quality"
+          ],
+          "default": "balanced"
+        },
+        "triangle_limit": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 1000000
+        },
+        "texture_size": {
+          "type": "integer",
+          "enum": [
+            1024,
+            2048,
+            4096
+          ]
+        },
+        "source_artifact_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "bake_device": {
+          "enum": [
+            "gpu_preferred",
+            "gpu_required",
+            "cpu_only"
+          ]
+        },
+        "api_version": {
+          "type": "integer",
+          "const": 1
+        }
+      },
+      "required": [
+        "project_id",
+        "source_artifact_id",
+        "idempotency_key",
+        "api_version"
+      ],
+      "additionalProperties": false
+    },
+    "optimize_game_asset_request": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "method": {
+          "const": "optimize_game_asset"
+        },
+        "params": {
+          "$ref": "#/$defs/optimize_game_asset_params"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "additionalProperties": true,
+      "description": "One request, not a batch or notification. Unknown params are rejected. JSON-RPC envelope extensions are ignored by the current worker."
+    },
+    "optimize_game_asset_response": {
+      "$ref": "#/$defs/import_photos_response"
     }
   }
 }

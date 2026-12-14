@@ -9,6 +9,7 @@ Rectangle {
     required property bool busy
     required property bool referenceMode
     required property var assignments
+    property bool showPhotoControls: true
     property string photoId: ""
     readonly property var selectedPhoto: photoWorkspace.photos.find(photo => photo.image_id === photoId) || ({})
     function chooseFirst() {
@@ -88,6 +89,7 @@ Rectangle {
             }
         }
         RowLayout {
+            visible: panel.showPhotoControls
             Layout.fillWidth: true
             spacing: 4
             Label {
@@ -133,7 +135,7 @@ Rectangle {
         }
         Label {
             Layout.fillWidth: true
-            visible: photoWorkspace.photosReady && !photoWorkspace.photos.length && !panel.referenceMode
+            visible: panel.showPhotoControls && photoWorkspace.photosReady && !photoWorkspace.photos.length && !panel.referenceMode
             text: qsTr("Add a folder or choose individual image files.")
             wrapMode: Text.Wrap
             color: Studio.secondary
@@ -141,6 +143,7 @@ Rectangle {
         GridView {
             id: grid
             objectName: "studioPhotoGrid"
+            visible: panel.showPhotoControls
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(contentHeight, Math.max(0, panel.height - 128))
             Layout.rightMargin: -8
@@ -226,6 +229,7 @@ Rectangle {
             }
         }
         RowLayout {
+            visible: panel.showPhotoControls
             Layout.fillWidth: true
             Layout.minimumHeight: 28
             StudioIcon {

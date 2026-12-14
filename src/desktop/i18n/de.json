@@ -615,5 +615,10 @@
   "offset": "Versatz",
   "required px": "Abstand (px)",
   "›  Custom project folder": "›  Anderer Projektordner",
-  "▾  Custom project folder": "▾  Anderer Projektordner"
+  "▾  Custom project folder": "▾  Anderer Projektordner",
+  "Optimize a game model": "Ein Spielmodell optimieren",
+  "Create a project and import a static FBX or GLB.": "Erstellen Sie ein Projekt und importieren Sie eine statische FBX- oder GLB-Datei.",
+  "Import an FBX or GLB in Optimize, or open a result.": "Importieren Sie unter Optimieren eine FBX- oder GLB-Datei oder öffnen Sie ein Ergebnis.",
+  "Import a model": "Modell importieren",
+  "Optimize your first model": "Das erste Modell optimieren"
 }

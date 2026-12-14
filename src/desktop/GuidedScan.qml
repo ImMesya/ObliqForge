@@ -24,12 +24,23 @@ Item {
     readonly property string profileKey: Studio.scanProfileKey(controller, false)
     readonly property bool profileVisible: useReferences ? controller.referenceMeshProfilesAvailable : controller.scanMeshProfilesAvailable
     readonly property bool validLimit: !customize.checked || !triangles.text.length || (/^[0-9]+$/.test(triangles.text) && triangles.acceptableInput)
+    readonly property bool calibrationEnabled: useReferences && controller.referenceCalibrationAvailable && calibratedViews.checked
+    readonly property bool calibrationValuesValid: referenceWidth.validMeasurement && referenceDepth.validMeasurement
+        && referenceHeight.validMeasurement && referenceFrameWidth.validMeasurement
+    readonly property real referenceLongestSide: Math.max(referenceWidth.measurement, referenceDepth.measurement, referenceHeight.measurement)
+    readonly property real referenceShortestSide: Math.min(referenceWidth.measurement, referenceDepth.measurement, referenceHeight.measurement)
+    readonly property string calibrationBlock: !calibrationEnabled ? ""
+        : assignments.partial || assignments.assigned !== 8 ? qsTr("Calibrated mode needs the eight standard views. Remove any high-angle view.")
+        : !calibrationValuesValid ? qsTr("Enter all four positive measurements in millimeters.")
+        : referenceLongestSide >= 100000000 || referenceShortestSide / referenceLongestSide < 0.05 ? qsTr("The longest side must be below 100,000,000 mm, and each side must be at least 5% of the longest.")
+        : referenceFrameWidth.measurement <= Math.hypot(referenceWidth.measurement, referenceDepth.measurement) ? qsTr("Frame width must exceed the object's footprint diagonal.")
+        : ""
     readonly property string buildType: useReferences ? "build_reference_model" : controller.scanMeshProfilesAvailable ? "build_scan_model" : "reconstruct"
     readonly property var lastScan: controller.jobs.find(job => !job.parent_job_id && job.type === buildType)
     readonly property var completedBuild: controller.jobs.find(job => !job.parent_job_id && job.type === buildType && job.state === "succeeded")
     readonly property string finishedArtifactId: completedBuild ? artifactOf(completedBuild) : ""
     readonly property bool canOpenFinished: !!finishedArtifactId && controller.artifacts.some(artifact => artifact.artifact_id === finishedArtifactId && artifact.state === "ready" && artifact.effective_usability !== false)
-    readonly property string buildBlock: !controller.connected ? qsTr("Connect to the local worker to build.") : !controller.projectId ? qsTr("Create or open a project.") : !photoWorkspace.photosReady ? (photoWorkspace.error || qsTr("Reading project photos…")) : !photoCount ? qsTr("Add photos to get started.") : useReferences && !controller.referenceModelsAvailable ? qsTr("The connected worker does not provide reference builds.") : useReferences && !labeledViews ? (assignments.error || qsTr("Add front, back, left-front and right-front views.")) : !useReferences && photoCount < 3 ? qsTr("Add at least 3 overlapping photos.") : !useReferences && !profileKey ? qsTr("Photo tools are unavailable. Open Getting started in Help to check the setup.") : profileVisible && !validLimit ? qsTr("Enter a triangle limit from 500 to 1,000,000.") : ""
+    readonly property string buildBlock: !controller.connected ? qsTr("Connect to the local worker to build.") : !controller.projectId ? qsTr("Create or open a project.") : !photoWorkspace.photosReady ? (photoWorkspace.error || qsTr("Reading project photos…")) : !photoCount ? qsTr("Add photos to get started.") : useReferences && !controller.referenceModelsAvailable ? qsTr("The connected worker does not provide reference builds.") : useReferences && !labeledViews ? (assignments.error || qsTr("Add front, back, left-front and right-front views.")) : !useReferences && photoCount < 3 ? qsTr("Add at least 3 overlapping photos.") : !useReferences && !profileKey ? qsTr("Photo tools are unavailable. Open Getting started in Help to check the setup.") : profileVisible && !validLimit ? qsTr("Enter a triangle limit from 500 to 1,000,000.") : calibrationBlock
 
     // A manual choice lasts for the current project. Otherwise follow its loaded photographs.
     property int selectedMethod: -1
@@ -39,7 +50,7 @@ Item {
     property string selectedDraft: ""
     property string selectedDraftId: ""
     readonly property string photoSignature: photoWorkspace.photosReady ? photoWorkspace.photos.map(photo => photo.image_id).sort().join("/") : ""
-    readonly property string draftSignature: JSON.stringify([buildType, meshOptions(), photoSignature])
+    readonly property string draftSignature: JSON.stringify([buildType, meshOptions(), calibrationEnabled, photoSignature])
     readonly property bool reconstructedSettingsChanged: {
         if (!usableResult)
             return false;
@@ -50,32 +61,57 @@ Item {
             return true;
         if (resultInfo.buildType && resultInfo.buildType !== buildType)
             return true;
+        const options = meshOptions();
+        if (resultInfo.buildType === "build_reference_model" && useReferences && controller.referenceCalibrationAvailable
+                && JSON.stringify(calibrationValues(params.reference_calibration))
+                    !== JSON.stringify(calibrationValues(options.reference_calibration)))
+            return true;
         if (resultInfo.job && resultInfo.buildType && profileVisible) {
-            const options = meshOptions();
             return (params.triangle_limit || 0) !== (options.triangle_limit || 0) || (params.texture_size || 0) !== (options.texture_size || 0) || (photoWorkspace.photosReady && typeof resultInfo.job.photo_count === "number" && resultInfo.job.photo_count !== photoCount);
         }
         return false;
     }
     readonly property bool exportFirst: usableResult && !reconstructedSettingsChanged && !blockedExportReason
     readonly property bool pinActions: height < (busy ? 410 : 580) || advanced.checked && !busy
-    readonly property string buildMessage: busy ? "" : reconstructedSettingsChanged ? qsTr("Settings changed — rebuild to apply") : buildBlock || (usableResult ? blockedExportReason : "")
+    readonly property string buildMessage: busy ? "" : buildBlock || (reconstructedSettingsChanged ? qsTr("Settings changed — rebuild to apply") : usableResult ? blockedExportReason : "")
     readonly property string readiness: useReferences ? qsTr("%1 reference views assigned").arg(assignments.assigned || 0) : photoCount === 1 ? qsTr("1 source photo") : qsTr("%1 source photos").arg(photoCount)
     readonly property bool buildRunning: ["build_scan_model", "build_reference_model", "reconstruct"].includes(activeJob?.type)
 
     function artifactOf(job) {
         return job.artifact_id || (job.result || {}).artifact_id || "";
     }
+    function calibrationValues(calibration) {
+        return calibration ? [calibration.width_mm, calibration.depth_mm, calibration.height_mm, calibration.frame_width_mm] : [];
+    }
     function meshOptions() {
-        if (!profileVisible)
-            return {};
-        const options = {
-            mesh_profile: preset.currentValue
-        };
-        if (customize.checked && triangles.text.length)
-            options.triangle_limit = Number(triangles.text);
-        if (customize.checked && texture.currentIndex > 0)
-            options.texture_size = Number(texture.currentText);
+        const options = {};
+        if (profileVisible) {
+            options.mesh_profile = preset.currentValue;
+            if (customize.checked && triangles.text.length)
+                options.triangle_limit = Number(triangles.text);
+            if (customize.checked && texture.currentIndex > 0)
+                options.texture_size = Number(texture.currentText);
+        }
+        if (calibrationEnabled && !calibrationBlock)
+            options.reference_calibration = {
+                width_mm: referenceWidth.measurement,
+                depth_mm: referenceDepth.measurement,
+                height_mm: referenceHeight.measurement,
+                frame_width_mm: referenceFrameWidth.measurement
+            };
         return options;
+    }
+    component MeasurementField: TextField {
+        property string measurementLabel
+        readonly property real measurement: Number(text.replace(",", "."))
+        readonly property bool validMeasurement: /^(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)$/.test(text)
+            && Number.isFinite(measurement) && measurement > 0
+        Accessible.name: measurementLabel
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        maximumLength: 14
+        inputMethodHints: Qt.ImhFormattedNumbersOnly
+        selectByMouse: true
     }
     function submit() {
         if (buildType !== "reconstruct") {
@@ -137,6 +173,11 @@ Item {
             customize.checked = false;
             triangles.clear();
             texture.currentIndex = 0;
+            calibratedViews.checked = false;
+            referenceWidth.clear();
+            referenceDepth.clear();
+            referenceHeight.clear();
+            referenceFrameWidth.clear();
         }
     }
     Connections {
@@ -332,6 +373,56 @@ Item {
                             model: ["auto", "1024", "2048", "4096"]
                             optionLabel: (index, label) => index === 0 ? qsTr("Automatic") : label
                         }
+                        ColumnLayout {
+                            visible: panel.useReferences && controller.referenceCalibrationAvailable
+                            Layout.fillWidth: true
+                            spacing: 6
+                            CheckBox {
+                                id: calibratedViews
+                                objectName: "guidedReferenceCalibration"
+                                text: qsTr("Use calibrated orthographic views")
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                visible: calibratedViews.checked
+                                Layout.fillWidth: true
+                                text: qsTr("Use eight centered orthographic renders of one object at the same frame width. Keep the original framing. Use level 45° left and right oblique views.")
+                                wrapMode: Text.Wrap
+                                font.pointSize: Studio.secondaryPt
+                                color: Studio.secondary
+                            }
+                            GridLayout {
+                                visible: calibratedViews.checked
+                                Layout.fillWidth: true
+                                columns: 2
+                                columnSpacing: 8
+                                rowSpacing: 4
+                                Label { text: referenceWidth.measurementLabel }
+                                MeasurementField {
+                                    id: referenceWidth
+                                    objectName: "guidedReferenceWidth"
+                                    measurementLabel: qsTr("Width (mm)")
+                                }
+                                Label { text: referenceDepth.measurementLabel }
+                                MeasurementField {
+                                    id: referenceDepth
+                                    objectName: "guidedReferenceDepth"
+                                    measurementLabel: qsTr("Depth (mm)")
+                                }
+                                Label { text: referenceHeight.measurementLabel }
+                                MeasurementField {
+                                    id: referenceHeight
+                                    objectName: "guidedReferenceHeight"
+                                    measurementLabel: qsTr("Height (mm)")
+                                }
+                                Label { text: referenceFrameWidth.measurementLabel }
+                                MeasurementField {
+                                    id: referenceFrameWidth
+                                    objectName: "guidedReferenceFrameWidth"
+                                    measurementLabel: qsTr("Frame width (mm)")
+                                }
+                            }
+                        }
                         StudioReconstruction {
                             visible: !panel.useReferences
                             Layout.fillWidth: true
@@ -373,6 +464,7 @@ Item {
                         facts: {
                             const job = panel.activeJob || {};
                             const references = job.type === "build_reference_model";
+                            const referenceCount = Object.keys(job.reference_binding?.images || {}).length;
                             const rows = [
                                 {
                                     label: qsTr("Method"),
@@ -383,10 +475,15 @@ Item {
                                     value: Studio.profile(job.params?.mesh_profile)
                                 }
                             ];
-                            if (references || typeof job.photo_count === "number")
+                            if (references && referenceCount)
                                 rows.push({
                                     label: qsTr("Source"),
-                                    value: references ? qsTr("8 assigned views") : qsTr("%1 photos").arg(job.photo_count)
+                                    value: qsTr("%1 assigned views").arg(referenceCount)
+                                });
+                            else if (!references && typeof job.photo_count === "number")
+                                rows.push({
+                                    label: qsTr("Source"),
+                                    value: qsTr("%1 photos").arg(job.photo_count)
                                 });
                             return rows;
                         }
@@ -435,6 +532,17 @@ Item {
                     result: panel.resultInfo
                     onDetailsRequested: panel.resultsRequested()
                     onCompareRequested: panel.compareRequested()
+                }
+                Repeater {
+                    model: panel.usableResult && !panel.buildRunning ? panel.resultInfo.referenceWarnings || [] : []
+                    delegate: Label {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        text: modelData
+                        color: Studio.warning
+                        wrapMode: Text.Wrap
+                        font.pointSize: Studio.secondaryPt
+                    }
                 }
                 Label {
                     Layout.fillWidth: true

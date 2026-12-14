@@ -323,9 +323,11 @@ ViewerSceneData loadViewerScene(const QJsonObject &artifact){
             ++faceIndex;
         }
         const auto validation=manifest["validation"].toObject();
-        result.up=vector(validation["preview_orientation"].toObject()["world_up"],{0,1,0});
+        const bool importedSource=manifest["method"]=="external_mesh"||manifest["lineage"].toObject().contains("master_artifact_id");
+        result.up=vector(validation["preview_orientation"].toObject()["world_up"],importedSource?QVector3D(0,0,1):QVector3D(0,1,0));
+        const auto defaultView=importedSource?QVector3D(1,-1,.65f).normalized():QVector3D(0,0,1);
         const auto previews=validation["previews"].toArray();
-        if(!previews.isEmpty())result.direction=vector(previews[0].toObject()["view_direction"],{0,0,1});
+        result.direction=previews.isEmpty()?defaultView:vector(previews[0].toObject()["view_direction"],defaultView);
     }catch(const std::exception &e){result.parts.clear();result.error=QString::fromUtf8(e.what());}
     return result;
 }

@@ -16,18 +16,47 @@ Successful replies have `jsonrpc`, the same `id`, and `result.api_version: 1`. E
 
 The machine-readable [schema](../api/v1.schema.json) uses JSON Schema 2020-12. Its `x-methods` entries point to each native request/result definition. Separate `mcp_*_params` preserve the narrower SDK tool schemas. The worker implements equivalent checks directly in C++; it does not load this file at runtime.
 
+## Optimize a model
+
+Start Studio and connect its worker. Use `list_projects` to get the project ID. Place the FBX or GLB under one of the `read_roots` in the worker's runtime `config.json`. Run these commands from PowerShell 7 with the paths for your workspace.
+
+```powershell
+$cli = 'C:/path/to/obliqforge-cli.exe'
+$runtime = 'C:/path/to/runtime'
+$project = 'your-project-uuid'
+$inputModel = @{
+    project_id = $project
+    path = 'C:/configured-read-root/prop.fbx'
+    idempotency_key = [guid]::NewGuid().ToString()
+}
+$source = & $cli --runtime $runtime import_mesh --params ($inputModel | ConvertTo-Json -Compress) --wait --json | ConvertFrom-Json
+$variant = @{
+    project_id = $project
+    source_artifact_id = $source.artifact_id
+    mesh_profile = 'game'
+    triangle_limit = 12000
+    texture_size = 1024
+    idempotency_key = [guid]::NewGuid().ToString()
+}
+& $cli --runtime $runtime optimize_game_asset --params ($variant | ConvertTo-Json -Compress) --wait --json
+```
+
+Use `artifact_info` on the successful result to locate the verified files. If the worker cannot meet the explicit limit, read the failed stage and its logs before changing the budget. [MCP optimizer workflow](mcp.md#optimize-a-model).
+
 ## Methods
 
 Every method has `api_version: 1` in params. Unlisted parameters are rejected. IDs are returned UUIDs. Paths are absolute Windows paths inside configured roots, without reparse points, traversal, ADS or UNC.
 
 | Method | Other parameters | Result |
 | --- | --- | --- |
-| get_capabilities | none | 17 implemented methods, profiles and limits |
+| get_capabilities | none | Implemented methods, profiles and limits |
 | doctor | none | Actual executable SHA/help/library-load probes, writable storage, discovered GPU, separately labelled historical 1A evidence |
 | create_project | path, name, idempotency_key | project_id, path, name, units |
 | open_project | path | Open/recover a project and register it |
 | list_projects | none | Currently opened/recovered projects |
 | import_photos | project_id, paths[], idempotency_key | Durable queued job_id |
+| import_mesh | project_id, path, idempotency_key | Queued static model import from a configured read root |
+| optimize_game_asset | project_id, source_artifact_id, mesh_profile?, triangle_limit?, texture_size?, bake_device?, idempotency_key | Queued optimization of an imported master into a checked GLB/OBJ asset |
 | plan_pipeline | project_id, profile, fixture? | Stages, quality settings, imported photo count; no computation or precise ETA/VRAM estimate |
 | reconstruct | project_id, profile, fixture?, idempotency_key | Durable queued job_id |
 | list_jobs | project_id, limit?, before? | Up to 100 job DTOs and next_cursor |
@@ -43,6 +72,8 @@ Every method has `api_version: 1` in params. Unlisted parameters are rejected. I
 `profile` is `cpu` or `cuda`; `fixture` is `custom` (default) or `buddha`. Only locally pinned profiles may name executable files. Public methods cannot supply arbitrary engines, arguments, shell commands or scripts. Planning does not validate cached outputs: the retry runner checks them before reuse.
 
 Creating jobs returns after SQLite commit. Idempotency keys are nonempty strings up to 128 characters. They are stored with a normalized signature in the project's requests table (project creation uses the runtime registry). A reused key with another signature fails with -32009. Retry gets its own key and preserves the previous attempt. It is allowed only for a terminal source job.
+
+`import_mesh` snapshots one static FBX or GLB file of at most 512 MiB and supports embedded textures. `optimize_game_asset` accepts `quality`, `balanced` (default), or `game`. Optional `triangle_limit` (500–1,000,000) is a ceiling. Optional `texture_size` accepts 1024, 2048, or 4096; the preset supplies the default. `bake_device` accepts `gpu_preferred` (default), `gpu_required`, or `cpu_only`. Use the optimization job's `result.artifact_id` as the source for subsequent LOD or FBX operations.
 
 Log offsets count bytes, not characters; a chunk boundary may split UTF-8. Clients should retain next_offset. Events have monotonically increasing SQLite sequence IDs. Use next_cursor as the next after value; reconnect by reading current job status and then remaining events. No event retention is implemented, so `resync_required` is false and `oldest_sequence` is 1. Events are polled, not pushed. Artifact listing is a bounded latest-results view, not an archive pagination API.
 

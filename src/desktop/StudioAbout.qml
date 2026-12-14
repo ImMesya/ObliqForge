@@ -45,7 +45,7 @@ StudioDialog {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Create textured 3D models from photos on your computer. Inspect meshes, build levels of detail, and export GLB, OBJ, or FBX.")
+                text: qsTr("Optimize static 3D models for games on your computer. Simplify meshes, bake textures, compare fine details, and export GLB, OBJ, or FBX.")
                 color: Studio.text
                 wrapMode: Text.Wrap
             }

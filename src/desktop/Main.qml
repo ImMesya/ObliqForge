@@ -50,17 +50,28 @@ ApplicationWindow {
         const job = controller.jobs.find(entry => (entry.artifact_id || entry.result?.artifact_id) === controller.selectedArtifactId);
         const reference = manifest.reference || {};
         const processing = manifest.processing || {};
+        const referenceWarnings = Array.from(reference.input_check?.warnings || []).map(code => {
+            switch (code) {
+            case "close_oblique_poses":
+                return qsTr("The two fitted oblique views are close together. Check the left and right assignments or add more widely separated views.");
+            case "upper_hull_truncation":
+                return qsTr("The estimated surface reaches the upper reconstruction boundary. Check the top in the source comparison.");
+            default:
+                return "";
+            }
+        }).filter(Boolean);
         const profile = record.mesh_profile || reference.mesh_profile || job?.result?.mesh_profile || job?.params?.mesh_profile || "";
         const triangles = record.actual_triangles || reference.triangles || job?.result?.actual_triangles || processing.statistics?.triangles;
         const resolution = reference.atlas || job?.result?.texture_size || processing.uv?.resolution || processing.parameters?.resolution;
         const dimensions = resolution && resolution.length === 2 ? resolution[0] + " × " + resolution[1] : Number.isFinite(resolution) ? resolution + " × " + resolution : qsTr("Not recorded");
         const referenceMethod = manifest.method && manifest.method.startsWith("reference_silhouettes");
-        const method = referenceMethod || job?.type === "build_reference_model" ? qsTr("Reference views") : ["build_scan_model", "reconstruct"].includes(job?.type) ? qsTr("Photo set") : qsTr("Method not recorded");
+        const external = manifest.method === "external_mesh" || job?.type === "optimize_game_asset";
+        const method = external ? qsTr("Imported model") : referenceMethod || job?.type === "build_reference_model" ? qsTr("Reference views") : ["build_scan_model", "reconstruct"].includes(job?.type) ? qsTr("Photo set") : qsTr("Method not recorded");
         const files = manifest.files || {};
         const formats = ["GLB", "OBJ", "FBX"].filter(format => (format === "FBX" ? ["asset_export", "lod_set"].includes(manifest.kind) : manifest.kind === "baked_mesh") || Object.keys(files).some(path => path.toLowerCase().endsWith("." + format.toLowerCase())));
         const triangleSummary = Number.isFinite(triangles) ? qsTr("%1 triangles").arg(Studio.count(triangles)) : "";
         return {
-            title: manifest.kind ? Studio.artifactName(manifest.kind) + " · " + Studio.profile(profile) : "",
+            title: manifest.imported_mesh?.name || (manifest.kind ? Studio.artifactName(manifest.kind) + (profile ? " · " + Studio.profile(profile) : "") : ""),
             kind: manifest.kind || "",
             profile: profile,
             method: method,
@@ -73,6 +84,7 @@ ApplicationWindow {
             buildType: ["build_scan_model", "build_reference_model", "reconstruct"].includes(job?.type) ? job.type : "",
             job: job,
             files: files,
+            referenceWarnings: referenceWarnings,
             comparisonRoles: Object.keys(reference.source_comparison?.views || {}).filter(role =>
                 ["front", "back", "left", "right", "left_front", "right_front", "top", "bottom", "high_angle"].includes(role)
                 && files["comparisons/" + role + ".png"]),
@@ -81,7 +93,8 @@ ApplicationWindow {
         };
     }
     readonly property string blockedExportReason: !usableResult ? qsTr("Select an available result in Results.") : resultInfo.formats.length ? "" : qsTr("Use Prepare to create a baked mesh for export.")
-    readonly property string visibleError: Studio.controllerMessage(controller.error) || viewer.error || lodView.error || (!activeJob && ["failed", "interrupted"].includes(controller.jobs[0]?.state) ? controller.jobs[0].error || Studio.jobState(controller.jobs[0]) : "")
+    readonly property var latestTask: controller.jobs.find(job => !job.parent_job_id)
+    readonly property string visibleError: Studio.controllerMessage(controller.error) || viewer.error || lodView.error || (!activeJob && !usableResult && ["failed", "interrupted"].includes(latestTask?.state) ? latestTask.error || Studio.jobState(latestTask) : "")
     readonly property var preparationTools: [
         {
             section: 2,
@@ -134,8 +147,15 @@ ApplicationWindow {
     property bool photoCollapsed: false
     property bool compactOverride: false
     readonly property bool compact: width < 920
-    readonly property bool showSources: !!controller.projectId && !photoCollapsed && (!compact || compactOverride)
+    readonly property bool optimizerActive: inspectorTabs.currentIndex === 0 && controller.gameOptimizationAvailable
+    readonly property bool showSources: !!controller.projectId && !optimizerActive && !photoCollapsed && (!compact || compactOverride)
     property int preparationSection: -1
+    property string optimizationComparisonResult: ""
+    property string optimizationComparisonPending: ""
+    property bool previousCameraHold: false
+    readonly property var comparisonManifest: controller.selectedArtifact.manifest || {}
+    readonly property string optimizationComparisonSource: comparisonManifest.kind === "asset_export"
+        ? comparisonManifest.lineage?.master_artifact_id || "" : ""
     readonly property var selectedTool: preparationTools.find(tool => tool.section === preparationSection)
     readonly property var preparationAction: preparationSection === 9 ? lodTools.primaryAction : preparationForm.primaryAction
 
@@ -161,8 +181,34 @@ ApplicationWindow {
             resultDetails.open();
     }
     function showPreparation() {
-        inspectorTabs.setCurrentIndex(1);
+        inspectorTabs.setCurrentIndex(2);
     }
+    function finishOptimizationComparison() {
+        if (!optimizationComparisonPending)
+            return;
+        optimizationComparisonPending = "";
+        viewer.holdCamera = previousCameraHold;
+    }
+    function toggleOptimizationComparison() {
+        let destination = optimizationComparisonResult;
+        if (optimizationComparisonSource) {
+            optimizationComparisonResult = controller.selectedArtifactId;
+            destination = optimizationComparisonSource;
+        }
+        if (!destination || optimizationComparisonPending || !usableResult || viewer.loading)
+            return;
+        previousCameraHold = viewer.holdCamera;
+        optimizationComparisonPending = destination;
+        viewer.holdCamera = true;
+        controller.openArtifact(destination);
+    }
+    function revealSourcePhotos() {
+        if (window.optimizerActive)
+            inspectorTabs.setCurrentIndex(1);
+        window.photoCollapsed = false;
+        window.compactOverride = true;
+    }
+
     function resetLayout() {
         photoCollapsed = false;
         compactOverride = false;
@@ -198,12 +244,42 @@ ApplicationWindow {
     Connections {
         target: controller
         function onProjectChanged() {
+            window.optimizationComparisonResult = "";
+            window.optimizationComparisonPending = "";
             window.preparationSection = -1;
-            inspectorTabs.setCurrentIndex(0);
+            importedSource.sourceId = "";
+            optimizePanel.advanced = false;
+            gameTriangleLimit.text = "";
+            gameTextureSize.currentIndex = 0;
+            inspectorTabs.setCurrentIndex(controller.gameOptimizationAvailable ? 0 : 1);
             tasks.expanded = false;
         }
+        function onImportedPhotosChanged() {
+            if (inspectorTabs.currentIndex === 0 && !window.usableResult
+                    && controller.jobs.some(job => job.type === "import" && job.state === "succeeded"))
+                inspectorTabs.setCurrentIndex(1);
+        }
         function onArtifactReady(artifact) {
+            if (artifact.artifact_id !== window.optimizationComparisonPending) {
+                window.finishOptimizationComparison();
+                window.optimizationComparisonResult = "";
+            }
+            const manifest = artifact.manifest || {};
+            const source = manifest.method === "external_mesh" ? artifact.artifact_id : manifest.lineage?.master_artifact_id;
+            if (source)
+                importedSource.sourceId = source;
             centerPane.showModel();
+        }
+        function onChanged() {
+            if (controller.error && !controller.artifactPending)
+                window.finishOptimizationComparison();
+        }
+    }
+    Connections {
+        target: viewer
+        function onChanged() {
+            if (!viewer.loading && (viewer.error || viewer.parts.length))
+                window.finishOptimizationComparison();
         }
     }
 
@@ -384,6 +460,12 @@ ApplicationWindow {
         nameFilters: [qsTr("ObliqForge LOD manifest (lods.json fbxlods.json)")]
         onAccepted: window.openPortable(selectedFile.toString())
     }
+    FileDialog {
+        id: modelFile
+        title: qsTr("Import a static 3D model")
+        nameFilters: [qsTr("3D models with embedded textures (*.fbx *.FBX *.glb *.GLB)")]
+        onAccepted: controller.importMesh(selectedFile.toString())
+    }
     StudioSettings {
         id: settings
         parent: Overlay.overlay
@@ -493,7 +575,7 @@ ApplicationWindow {
                         const generatedExport = ["fbx_asset", "fbx_lod_set"].includes(manifest.kind);
                         const parameters = manifest.parameters || {};
                         const exportInfo = generatedExport ? [parameters.export_profile, parameters.source_axes, parameters.units?.mode, parameters.uniform_scale !== undefined ? qsTr("Uniform scale · %1").arg(parameters.uniform_scale) : ""] : [];
-                        return [window.resultInfo.title, window.resultInfo.method, ...details, ...exportInfo, controller.selectedArtifactId, selected.manifest_sha256, window.resultInfo.directory].filter(Boolean).join("\n\n");
+                        return [window.resultInfo.title, window.resultInfo.method, ...window.resultInfo.referenceWarnings, ...details, ...exportInfo, controller.selectedArtifactId, selected.manifest_sha256, window.resultInfo.directory].filter(Boolean).join("\n\n");
                     }
                 }
             }
@@ -658,8 +740,10 @@ ApplicationWindow {
                         text: window.showSources ? qsTr("Hide source photos") : qsTr("Show source photos")
                         enabled: !!controller.projectId
                         onTriggered: {
-                            window.photoCollapsed = window.showSources;
-                            window.compactOverride = !window.photoCollapsed;
+                            if (window.showSources)
+                                window.photoCollapsed = true;
+                            else
+                                window.revealSourcePhotos();
                         }
                     }
                     StudioMenuItem {
@@ -747,6 +831,7 @@ ApplicationWindow {
                     SplitView.maximumWidth: 360
                     projectName: window.projectName
                     busy: window.busy
+                    showPhotoControls: inspectorTabs.currentIndex !== 0
                     assignments: window.assignments
                     referenceMode: build.useReferences
                     onNewProject: newProject.open()
@@ -763,14 +848,15 @@ ApplicationWindow {
                     photo: sources.selectedPhoto
                     photoAvailable: photoWorkspace.photosReady && photoWorkspace.photos.length > 0
                     photoAssignment: build.useReferences ? (window.assignments.slots || []).find(item => item.photo.image_id === sources.photoId) : null
-                    onChoosePhoto: sources.chooseFirst()
-                    photosHidden: !window.showSources
+                    onChoosePhoto: {
+                        inspectorTabs.setCurrentIndex(1);
+                        sources.chooseFirst();
+                    }
+                    photosHidden: !window.showSources && !window.optimizerActive
+                    emptyModelHint: window.optimizerActive ? qsTr("Import an FBX or GLB in Optimize, or open a result.") : qsTr("Build a model or choose a completed result.")
                     resultInfo: window.resultInfo
                     previous: window.usableResult && (window.busy || build.reconstructedSettingsChanged)
-                    onRevealPhotos: {
-                        window.photoCollapsed = false;
-                        window.compactOverride = true;
-                    }
+                    onRevealPhotos: window.revealSourcePhotos()
                 }
                 Rectangle {
                     id: inspector
@@ -791,7 +877,12 @@ ApplicationWindow {
                             }
                             StudioTab {
                                 width: implicitWidth
-                                text: qsTr("Build")
+                                text: qsTr("Optimize")
+                                enabled: !!controller.projectId && controller.gameOptimizationAvailable
+                            }
+                            StudioTab {
+                                width: implicitWidth
+                                text: qsTr("Photos")
                                 enabled: !!controller.projectId
                             }
                             StudioTab {
@@ -808,7 +899,147 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             Layout.margins: 12
-                            currentIndex: controller.projectId ? inspectorTabs.currentIndex : 1
+                            currentIndex: controller.projectId ? inspectorTabs.currentIndex : 2
+                            ScrollView {
+                                id: optimizePanel
+                                objectName: "gameOptimizationPanel"
+                                property bool advanced: false
+                                readonly property var latestBuild: controller.jobs.find(job => job.type === "optimize_game_asset"
+                                    && job.params?.source_artifact_id === importedSource.currentValue && job.params?.mesh_profile === gamePreset.currentValue)
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                contentWidth: availableWidth
+                                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                                clip: true
+                                ColumnLayout {
+                                    width: optimizePanel.availableWidth
+                                    spacing: 8
+                                    Label {
+                                        text: qsTr("Source model")
+                                        font.weight: Font.DemiBold
+                                    }
+                                    StudioButton {
+                                        objectName: "importGameMeshButton"
+                                        text: qsTr("Import 3D model…")
+                                        Layout.fillWidth: true
+                                        enabled: !window.busy && controller.gameOptimizationAvailable
+                                        onClicked: modelFile.open()
+                                    }
+                                    Label {
+                                        text: qsTr("Use a static FBX or GLB. Embed any textures in the model file.")
+                                        Layout.fillWidth: true
+                                        color: Studio.secondary
+                                        wrapMode: Text.Wrap
+                                    }
+                                    StudioCombo {
+                                        id: importedSource
+                                        property string sourceId: ""
+                                        property int sourceIndex: model.findIndex(entry => entry.artifact_id === sourceId)
+                                        model: controller.artifacts.filter(entry => entry.method === "external_mesh" && entry.effective_usability !== false)
+                                        visible: count > 0
+                                        currentIndex: count > 0 ? Math.max(0, sourceIndex) : -1
+                                        textRole: "source_name"
+                                        valueRole: "artifact_id"
+                                        Layout.fillWidth: true
+                                        onActivated: sourceId = currentValue
+                                    }
+                                    StudioButton {
+                                        text: qsTr("View source mesh")
+                                        visible: importedSource.visible
+                                        onClicked: controller.openArtifact(importedSource.currentValue)
+                                    }
+                                    Label {
+                                        text: qsTr("Optimization preset")
+                                        font.weight: Font.DemiBold
+                                    }
+                                    StudioCombo {
+                                        id: gamePreset
+                                        objectName: "gameOptimizationPreset"
+                                        Layout.fillWidth: true
+                                        model: [{ label: qsTr("Quality"), key: "quality" }, { label: qsTr("Balanced"), key: "balanced" }, { label: qsTr("Game ready"), key: "game" }]
+                                        textRole: "label"
+                                        valueRole: "key"
+                                        currentIndex: 2
+                                    }
+                                    Label {
+                                        text: [qsTr("Start with the full mesh and bake 4K maps. If needed, try a lighter mesh for valid UVs."), qsTr("Reduce the mesh and bake 2K maps."), qsTr("Aim for a smaller mesh and 1K maps. Geometry checks may retain more triangles.")][gamePreset.currentIndex] || ""
+                                        Layout.fillWidth: true
+                                        color: Studio.secondary
+                                        wrapMode: Text.Wrap
+                                    }
+                                    StudioButton {
+                                        text: qsTr("Triangle limit and map size")
+                                        glyph: optimizePanel.advanced ? "down" : "right"
+                                        onClicked: optimizePanel.advanced = !optimizePanel.advanced
+                                    }
+                                    TextField {
+                                        id: gameTriangleLimit
+                                        visible: optimizePanel.advanced
+                                        Layout.fillWidth: true
+                                        placeholderText: qsTr("Triangle limit (optional)")
+                                        inputMethodHints: Qt.ImhDigitsOnly
+                                        validator: IntValidator { bottom: 500; top: 1000000 }
+                                    }
+                                    StudioCombo {
+                                        id: gameTextureSize
+                                        visible: optimizePanel.advanced
+                                        Layout.fillWidth: true
+                                        model: [{ label: qsTr("Preset map size"), size: 0 }, { label: "1024 × 1024", size: 1024 },
+                                            { label: "2048 × 2048", size: 2048 }, { label: "4096 × 4096", size: 4096 }]
+                                        textRole: "label"
+                                        valueRole: "size"
+                                    }
+                                    StudioButton {
+                                        objectName: "runGameOptimizationButton"
+                                        text: qsTr("Optimize and bake")
+                                        highlighted: true
+                                        Layout.fillWidth: true
+                                        enabled: !window.busy && importedSource.count > 0 && controller.gameOptimizationAvailable
+                                            && (gameTriangleLimit.text === "" || (gameTriangleLimit.acceptableInput && /^[0-9]+$/.test(gameTriangleLimit.text)))
+                                        onClicked: controller.optimizeGameAsset(importedSource.currentValue, gamePreset.currentValue,
+                                            gameTextureSize.currentValue || 0, Number(gameTriangleLimit.text))
+                                    }
+                                    Label {
+                                        readonly property var result: openGameResult.result?.result
+                                        visible: !!result
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        text: result ? qsTr("%1 → %2 triangles · %3").arg(Studio.count(result.source_triangles))
+                                            .arg(Studio.count(result.actual_triangles)).arg(Studio.quality(result.quality_status)) : ""
+                                        color: Studio.qualityColor(result?.quality_status)
+                                    }
+                                    StudioButton {
+                                        id: openGameResult
+                                        readonly property var result: controller.jobs.find(job => job.type === "optimize_game_asset"
+                                            && job.state === "succeeded" && job.params?.source_artifact_id === importedSource.currentValue
+                                            && job.params?.mesh_profile === gamePreset.currentValue)
+                                        text: qsTr("Open optimized result")
+                                        Layout.fillWidth: true
+                                        visible: !!result
+                                        onClicked: controller.openArtifact(result.result.artifact_id)
+                                    }
+                                    StudioButton {
+                                        text: qsTr("View optimization error…")
+                                        Layout.fillWidth: true
+                                        visible: ["failed", "interrupted"].includes(optimizePanel.latestBuild?.state)
+                                        onClicked: tasks.showLog(optimizePanel.latestBuild.job_id)
+                                    }
+                                    StudioButton {
+                                        objectName: "compareOptimizationSource"
+                                        text: window.optimizationComparisonSource ? qsTr("Compare to source") : qsTr("Back to optimized")
+                                        Layout.fillWidth: true
+                                        visible: !!window.optimizationComparisonSource || !!window.optimizationComparisonResult
+                                        enabled: window.usableResult && !viewer.loading && !window.optimizationComparisonPending
+                                        onClicked: window.toggleOptimizationComparison()
+                                    }
+                                    StudioButton {
+                                        text: qsTr("Export selected result…")
+                                        Layout.fillWidth: true
+                                        enabled: window.usableResult && window.resultInfo.kind === "asset_export"
+                                        onClicked: window.openExport()
+                                    }
+                                }
+                            }
                             GuidedScan {
                                 id: build
                                 Layout.fillWidth: true
@@ -1052,7 +1283,8 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("Create or open a scan project")
+                        objectName: "studioWelcomeTitle"
+                        text: qsTr("Optimize a game model")
                         font.pointSize: 16
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
@@ -1061,7 +1293,8 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         color: Studio.secondary
-                        text: controller.connected ? qsTr("Add your source photos and build a model locally.") : controller.hasRuntime ? (Studio.startupLabel(controller.startupStatus) || qsTr("Waiting for the local worker…")) : qsTr("Open a portable LOD set from File.")
+                        objectName: "studioWelcomeDescription"
+                        text: controller.connected ? (controller.gameOptimizationAvailable ? qsTr("Create a project and import a static FBX or GLB.") : qsTr("Create or open an asset project")) : controller.hasRuntime ? (Studio.startupLabel(controller.startupStatus) || qsTr("Waiting for the local worker…")) : qsTr("Open a portable LOD set from File.")
                         wrapMode: Text.Wrap
                     }
                     StudioButton {

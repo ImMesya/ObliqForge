@@ -17,6 +17,7 @@ class Controller : public QObject {
     Q_PROPERTY(QString projectStorage READ projectStorage NOTIFY changed)
     Q_PROPERTY(bool referenceModelsAvailable READ referenceModelsAvailable NOTIFY changed)
     Q_PROPERTY(bool referenceMeshProfilesAvailable READ referenceMeshProfilesAvailable NOTIFY changed)
+    Q_PROPERTY(bool referenceCalibrationAvailable READ referenceCalibrationAvailable NOTIFY changed)
     Q_PROPERTY(bool scanMeshProfilesAvailable READ scanMeshProfilesAvailable NOTIFY changed)
     Q_PROPERTY(bool submittingScan READ submittingScan NOTIFY changed)
     Q_PROPERTY(bool importingPhotos READ importingPhotos NOTIFY changed)
@@ -36,6 +37,7 @@ class Controller : public QObject {
     Q_PROPERTY(QString selectedArtifactId READ selectedArtifactId NOTIFY changed)
     Q_PROPERTY(quint64 selectionRevision READ selectionRevision NOTIFY changed)
     Q_PROPERTY(bool processingAvailable READ processingAvailable NOTIFY changed)
+    Q_PROPERTY(bool gameOptimizationAvailable READ gameOptimizationAvailable NOTIFY changed)
     Q_PROPERTY(bool artifactPending READ artifactPending NOTIFY changed)
     Q_PROPERTY(QString maskTransferRoot READ maskTransferRoot NOTIFY changed)
     Q_PROPERTY(QString maskExportRoot READ maskExportRoot NOTIFY changed)
@@ -60,6 +62,7 @@ public:
     QString projectStorage() const{return workspaceFolders_.projects;}
     bool referenceModelsAvailable() const{return referenceSupported_;}
     bool referenceMeshProfilesAvailable() const{return referenceProfilesSupported_;}
+    bool referenceCalibrationAvailable() const{return connected_&&referenceCalibrationSupported_;}
     bool scanMeshProfilesAvailable() const{return scanProfilesSupported_;}
     bool submittingScan() const{return inflight_.contains("build_scan_model") || inflight_.contains("build_reference_model") || inflight_.contains("reconstruct") || !submittedScan_.isEmpty();}
     bool importingPhotos() const{return copyingPhotos_ || inflight_.contains("import_photos");}
@@ -82,6 +85,7 @@ public:
     QString selectedArtifactId() const{return selectedArtifact_.value("artifact_id").toString();}
     quint64 selectionRevision() const{return artifactRequest_;}
     bool processingAvailable() const{return processingAvailable_;}
+    bool gameOptimizationAvailable() const{return connected_&&gameOptimizationSupported_;}
     bool artifactPending() const{return selectedArtifact_.isEmpty()&&inflight_.contains("artifact_info");}
     QString maskTransferRoot() const{return maskTransferRoot_;}
     QString maskExportRoot() const{return maskExportRoot_;}
@@ -98,6 +102,8 @@ public:
     Q_INVOKABLE void createProject(const QString &path,const QString &name);
     Q_INVOKABLE void openProject(const QString &path);
     Q_INVOKABLE void importPhotos(const QString &paths);
+    Q_INVOKABLE void importMesh(const QString &path);
+    Q_INVOKABLE void optimizeGameAsset(const QString &source,const QString &profile,int textureSize,int triangleLimit);
     Q_INVOKABLE bool hasReferenceViews(const QVariantList &photos) const;
     Q_INVOKABLE QVariantMap referenceAssignments(const QVariantList &photos) const;
     Q_INVOKABLE QUrl photoUrl(const QString &path) const;
@@ -172,6 +178,9 @@ private:
     QString requestedArtifact_;
     quint64 artifactRequest_=0;
     bool referenceSupported_=false;
+    bool gameOptimizationSupported_=false;
+    bool copyingMesh_=false;
+    bool referenceCalibrationSupported_=false;
     bool partialReferencesSupported_=false;
     bool referenceProfilesSupported_=false;
     bool scanProfilesSupported_=false;

@@ -1,6 +1,6 @@
 # MCP bridge
 
-The bridge forwards MCP calls over stdio to a running ObliqForge worker on the same machine. It uses the official Python SDK. Projects, queues, and processing jobs live in the worker, so they remain available after a client disconnects.
+Optimize static FBX or GLB assets through the same local worker as Studio. The MCP bridge forwards calls over stdio to the running worker on the same machine. It uses the official Python SDK. Projects, queues, and processing jobs live in the worker, so they remain available after a client disconnects.
 
 ## Set up on Windows
 
@@ -12,12 +12,16 @@ pwsh -NoProfile -File scripts/mcp-prepare.ps1 -Download
 
 Start the worker using a configured runtime. In your MCP client, set the stdio command to the absolute path of `.local/mcp/venv/Scripts/python.exe`. Pass `-I`, the absolute path of `src/mcp/bridge.py`, `--runtime`, and the absolute path of the worker's runtime directory as separate arguments. For an extracted archive, the bridge script is under `mcp/bridge.py` and still requires a separate Python environment.
 
-## Call the worker
+## Optimize a model
 
 - Start with `get_capabilities` to see available operations and the worker's configuration.
-- Use `plan_pipeline`, `reconstruct`, and `job_status` to plan and follow a photo-set reconstruction. Blender processing, photo masks, and LOD generation have their own tools.
+- Call `import_mesh` with a local static FBX or GLB, then use the completed `artifact_id` as `source_artifact_id` in `optimize_game_asset`. Use `job_status` to find the independently checked GLB/OBJ and its quality results.
 - Use `verify_artifact` before reusing an existing result. For FBX, use `list_export_profiles` and `plan_export` to check the source, units, axes, and profile before submitting.
 - Reconnect and poll the same `job_id` after a disconnect. If you lost the response to a submission, retry with the same `idempotency_key` and parameters. Use `cancel_job` to stop a job.
+
+For the same workflow from PowerShell, see [CLI examples](api-v1.md#optimize-a-model). The optional [Photos workspace](photo-reconstruction.md) uses separate reconstruction and mask calls.
+
+## Connection and data
 
 `discovery.json` gives the bridge the worker's loopback WebSocket URL and the path to its local token. The bridge reads the token for each request and sends it only to that worker. Use `--allow-previews` only if you want the client to receive images through `get_preview`. The bridge returns bounded metadata by default. Source photos, geometry, textures, and exports remain in the workspace.
 

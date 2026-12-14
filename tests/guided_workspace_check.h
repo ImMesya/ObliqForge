@@ -7,6 +7,7 @@
 #include <QQuickWindow>
 #include <QJSValue>
 #include <tuple>
+#include "game_optimizer_demo.h"
 
 inline int checkStudioLanguage(QQuickWindow &window, const QJsonObject &request) {
     const auto output=request["output"].toString();
@@ -153,8 +154,19 @@ inline int checkStudioSetup(QQuickWindow &window, Controller &controller, const 
     }
     wait([&]{return controller.connected() && !controller.projectStorage().isEmpty();},"Local worker did not connect");
     check(guide->property("visible").toBool() && guide->property("step").toInt()==0,"Guide did not open at the worker step");
+    if(controller.gameOptimizationAvailable()) {
+        check(control("studioWelcomeTitle")->property("text").toString()==QStringLiteral("Optimize a game model"),
+              "The connected welcome screen does not lead with the optimizer");
+        check(control("studioWelcomeDescription")->property("text").toString().contains(QStringLiteral("FBX or GLB")),
+              "The welcome screen does not explain the optimizer input");
+    }
     capture("worker-ready.png");
     click("setupNext");
+    if(request.contains("local_blender")) {
+        controller.chooseBlender(request["local_blender"].toString());
+        wait([&]{return controller.blenderLocation().value("fbx_modules_verified").toBool()&&!controller.exportProfiles().isEmpty();},
+             "The selected Blender did not enable the bundled FBX profiles");
+    }
     const bool verified=guide->property("blenderReady").toBool();
     check(guide->property("step").toInt()==1 && control("setupSelectBlender")->property("visible").toBool()!=verified,
           "Blender selection differs from the actual verification state");
@@ -191,6 +203,8 @@ inline int checkGuidedWorkspace(QQuickWindow &window,Controller &controller,View
             return checkStudioLanguage(window,request);
         if(request.contains("studio_setup_check"))
             return checkStudioSetup(window,controller,request);
+        if(request["capture_game_comparison"].toBool())
+            return captureGameOptimizerComparison(window,controller,viewer,request);
         const auto output=request["output"].toString(), name=request["new_project_name"].toString();
         const QFileInfo input(request["photo_folder"].toString());
         check(input.isDir() && !name.isEmpty() && !output.isEmpty() && !QFileInfo::exists(output) && QDir().mkpath(output),
@@ -418,7 +432,7 @@ inline int checkGuidedWorkspace(QQuickWindow &window,Controller &controller,View
                 "Visible Wireframe control did not update the existing renderer");
             wire->setProperty("checked",false);
             QMetaObject::invokeMethod(wire,"toggled");
-            find("studioInspectorTabs")->setProperty("currentIndex",1);
+            find("studioInspectorTabs")->setProperty("currentIndex",2);
             capture("prepare.png");
             for(const auto &tool:QList<QPair<int,const char*>>{{2,"analyzeMeshButton"},{3,"optimizeMeshButton"},{4,"remeshQuadButton"},
                     {5,"unwrapUvButton"},{6,"bakeTexturesButton"},{9,"lodBuild"},{10,"processingQuality"}}) {
@@ -496,6 +510,18 @@ inline int checkGuidedWorkspace(QQuickWindow &window,Controller &controller,View
             const QStringList sizes{"Automatic","1024","2048","4096"};
             texture->setProperty("currentIndex",request.contains("texture_size")?sizes.indexOf(QString::number(request["texture_size"].toInt())):0);
             custom->setProperty("checked",request.contains("triangle_limit") || request.contains("texture_size"));
+            const auto calibration=request["reference_calibration"].toObject();
+            if(!calibration.isEmpty()) {
+                check(!scan && controller.referenceCalibrationAvailable(),"Calibration option unavailable");
+                find("guidedReferenceCalibration")->setProperty("checked",true);
+                check(!build->property("enabled").toBool(),"Empty calibration measurements allowed a build");
+                const QList<QPair<const char *,QString>> measurements{
+                    {"guidedReferenceWidth","width_mm"},{"guidedReferenceDepth","depth_mm"},
+                    {"guidedReferenceHeight","height_mm"},{"guidedReferenceFrameWidth","frame_width_mm"}};
+                for(const auto &measurement:measurements)
+                    find(measurement.first)->setProperty("text",QString::number(calibration[measurement.second].toDouble(),'g',15));
+                check(build->property("enabled").toBool(),"Valid calibration did not enable the build");
+            }
             if(submit) {
                 QSet<QString> previous;
                 for(const auto &j:controller.jobs())previous.insert(j.toMap()["job_id"].toString());
@@ -509,6 +535,9 @@ inline int checkGuidedWorkspace(QQuickWindow &window,Controller &controller,View
                         for(const QString field:{"triangle_limit","texture_size"})
                             check(options.contains(field)==request.contains(field) && (!request.contains(field) || options.value(field).toInt()==request[field].toInt()),
                                 "Desktop override differs from queued job: "+field);
+                        if(!calibration.isEmpty())
+                            check(QJsonObject::fromVariantMap(options["reference_calibration"].toMap())==calibration,
+                                "Worker received different calibration measurements");
                         check(job["state"]!="failed" && job["state"]!="cancelled" && job["state"]!="interrupted",
                             "Model build failed: "+job["error"].toString());
                         if(job["state"]=="succeeded") {
@@ -532,7 +561,7 @@ inline int checkGuidedWorkspace(QQuickWindow &window,Controller &controller,View
             }
             QElapsedTimer frames;frames.start();
             while(frames.elapsed()<900){QCoreApplication::processEvents();QThread::msleep(10);}
-            find("studioInspectorTabs")->setProperty("currentIndex",1);
+            find("studioInspectorTabs")->setProperty("currentIndex",2);
             check(find("guidedOpenFiles")->property("visible").toBool(),"Model folder action is missing");
             find("studioInspectorTabs")->setProperty("currentIndex",0);
             int elapsedLabels=0;

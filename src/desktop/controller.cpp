@@ -121,6 +121,7 @@ void Controller::acceptCapabilities(const QJsonObject &capabilities){
     try {workspaceFolders_=workspaceFolders(blenderConfigPath_,runtime_);}
     catch(const std::exception &e){workspaceFolders_={};setError(QString::fromUtf8(e.what()));}
     referenceSupported_=capabilities["methods"].toArray().contains("build_reference_model");
+    referenceCalibrationSupported_=referenceSupported_&&capabilities["reference_calibration"].toBool();
     partialReferencesSupported_=capabilities["partial_reference_views"].toBool();
     const auto meshProfiles=capabilities["reference_mesh_profiles"].toArray();
     referenceProfilesSupported_=referenceSupported_ && meshProfiles.contains("balanced") && meshProfiles.contains("quality") && meshProfiles.contains("game");
@@ -128,6 +129,8 @@ void Controller::acceptCapabilities(const QJsonObject &capabilities){
     scanProfilesSupported_=capabilities["methods"].toArray().contains("build_scan_model") &&
         scanProfiles.contains("balanced") && scanProfiles.contains("quality") && scanProfiles.contains("game");
     processingAvailable_=capabilities.contains("processing");
+    const auto methods=capabilities["methods"].toArray();
+    gameOptimizationSupported_=methods.contains("import_mesh")&&methods.contains("optimize_game_asset");
     const auto exportProfiles=arrayResult(capabilities.value("export_profiles").toObject(),"profiles");
     if(exportProfiles_!=exportProfiles){exportProfiles_=exportProfiles;invalidateExportPlan();emit exportProfilesChanged();}
     maskTransferRoot_=capabilities.value("photo_masks").toObject().value("transfer_root").toString();
@@ -260,6 +263,32 @@ void Controller::importPhotos(const QString &paths){
         catch(const std::exception &e){return {{},QString::fromUtf8(e.what())};}
     }));
 }
+void Controller::importMesh(const QString &path) {
+    if(!gameOptimizationAvailable()||projectId_.isEmpty()||submittingOperation())return;
+    const auto project=projectId_;
+    copyingMesh_=true;error_.clear();emit changed();
+    auto watcher=new QFutureWatcher<QPair<QString,QString>>(this);
+    connect(watcher,&QFutureWatcherBase::finished,this,[this,watcher,project] {
+        const auto [prepared,error]=watcher->result();
+        copyingMesh_=false;watcher->deleteLater();emit changed();
+        if(!error.isEmpty()){setError(error);return;}
+        if(!connected_||project!=projectId_)return;
+        call("import_mesh",{{"project_id",project},{"path",prepared},{"idempotency_key",key()}},
+            [this,project](QJsonObject result){if(project==projectId_)acceptOperation(result["job_id"].toString());});
+    });
+    watcher->setFuture(QtConcurrent::run([path=localPath(path),folders=workspaceFolders_]() -> QPair<QString,QString> {
+        try {return {prepareMeshSelection(path,folders),{}};}
+        catch(const std::exception &e) {return {{},QString::fromUtf8(e.what())};}
+    }));
+}
+void Controller::optimizeGameAsset(const QString &source,const QString &profile,int textureSize,int triangleLimit) {
+    if(!gameOptimizationAvailable()||projectId_.isEmpty()||source.isEmpty()||submittingOperation())return;
+    const auto project=projectId_;
+    QJsonObject params{{"project_id",project},{"source_artifact_id",source},{"mesh_profile",profile},{"idempotency_key",key()}};
+    if(textureSize)params["texture_size"]=textureSize;
+    if(triangleLimit)params["triangle_limit"]=triangleLimit;
+    call("optimize_game_asset",params,[this,project](QJsonObject result){if(project==projectId_)acceptOperation(result["job_id"].toString());});
+}
 bool Controller::hasReferenceViews(const QVariantList &photos) const {
     QStringList names;
     for(const auto &photo:photos)names.append(photo.toMap()["name"].toString());
@@ -313,6 +342,7 @@ void Controller::saveStudioLayout(const QVariantMap &layout) {
     }
 }
 bool Controller::submittingOperation() const {
+    if(copyingMesh_||inflight_.contains("import_mesh")||inflight_.contains("optimize_game_asset"))return true;
     if(submittingScan()||importingPhotos()||!submittedOperation_.isEmpty()||inflight_.contains("verify_artifact"))return true;
     for(const auto &method:processingOperations)if(inflight_.contains(method))return true;
     return false;

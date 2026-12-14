@@ -615,5 +615,10 @@
   "offset": "décalage",
   "required px": "Espacement (px)",
   "›  Custom project folder": "›  Autre dossier de projet",
-  "▾  Custom project folder": "▾  Autre dossier de projet"
+  "▾  Custom project folder": "▾  Autre dossier de projet",
+  "Optimize a game model": "Optimiser un modèle de jeu",
+  "Create a project and import a static FBX or GLB.": "Créez un projet et importez un fichier FBX ou GLB statique.",
+  "Import an FBX or GLB in Optimize, or open a result.": "Importez un FBX ou un GLB dans Optimiser, ou ouvrez un résultat.",
+  "Import a model": "Importer un modèle",
+  "Optimize your first model": "Optimiser votre premier modèle"
 }

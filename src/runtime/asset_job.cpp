@@ -239,6 +239,7 @@ void performAssetJob(const QString &project,const QJsonObject &job,const QJsonOb
     if(op=="unwrap_uv"&&parameters["uv_profile"]=="smart66-clearance-v1")
         check(kind=="optimized_mesh"&&!manifest["lod_metadata"].toObject().isEmpty(),"UV_CLEARANCE_LOD_GEOMETRY_REQUIRED");
     auto lineage=manifest["lineage"].toObject();
+    if(kind=="master"&&manifest["method"]=="external_mesh")lineage["master_artifact_id"]=source["artifact_id"];
     if(op=="lod_optimize") {
         lineage.remove("quad_artifact_id");lineage.remove("optimized_artifact_id");lineage.remove("uv_artifact_id");
         lineage["lod0_artifact_id"]=source["artifact_id"];
@@ -362,14 +363,14 @@ void performAssetJob(const QString &project,const QJsonObject &job,const QJsonOb
         {"source_attribution",attribution}};
     if(!reuseDirectory.isEmpty())request["reuse_directory"]=reuseDirectory;
     const auto tool=binding["blender"].toObject();
-    auto execute=[&](const QString &stage,QJsonObject engineRequest) {
+    auto execute=[&](const QString &stage,QJsonObject engineRequest,const QString &script=QStringLiteral("engine.py")) {
         freeSpace(work,config);check(!tree->cancelled(),"Job cancelled");
         const auto requestPath=work+"/"+stage+"-request.json",log=work+"/"+stage+".log";
         engineRequest["native_task_threads"]=nativeTaskThreads;
         engineRequest["execution_policy"]=executionPolicy;
         durableWriteJson(requestPath,engineRequest);
         QStringList args{"--background","--factory-startup","--disable-autoexec","--offline-mode","--debug-cycles","--threads",QString::number(nativeTaskThreads),
-            "--python-exit-code","1","--python",scripts+"/engine.py","--","--request",requestPath};
+            "--python-exit-code","1","--python",scripts+"/"+script,"--","--request",requestPath};
         QJsonObject record{{"stage",stage},{"state","running"},{"tool","blender"},{"executable",tool["path"]},
             {"sha256",tool["sha256"]},{"args",QJsonArray::fromStringList(args)},{"cwd",work},{"log",log},{"started_utc",nowUtc()}};
         auto stages=report["stages"].toArray();stages.append(record);report["stages"]=stages;save();
@@ -399,6 +400,16 @@ void performAssetJob(const QString &project,const QJsonObject &job,const QJsonOb
         execute(op,request);
         auto result=readJson(output+"/result.json");
         check(result["state"]=="completed"&&result["kind"]==expectedKind(op),"Invalid processing result contract");
+        if(op=="unwrap_uv"&&lineage.contains("master_artifact_id")&&binding["script_sha256"].toObject().contains("game_uv_check.py")) {
+            const auto tangentOutput=work+"/uv-tangents";
+            execute("validate_game_uv",{{"source_directory",output},{"output_directory",tangentOutput}},"game_uv_check.py");
+            const auto tangents=readJson(tangentOutput+"/result.json");
+            check(tangents["status"]=="passed","UV tangent validation did not pass");
+            auto uv=result["uv"].toObject();
+            uv["tangent_validation"]=tangents;
+            result["uv"]=uv;
+            writeJson(output+"/result.json",result);
+        }
         if(op=="export_asset") {
             const auto verifyOutput=work+"/roundtrip";QDir().mkpath(verifyOutput);
             execute("validate_export",{{"operation","validate_export"},{"source_directory",output},

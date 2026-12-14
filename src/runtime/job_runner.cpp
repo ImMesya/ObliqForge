@@ -1,5 +1,6 @@
 #include "job_runner.h"
 #include "reference_job.h"
+#include "mesh_import_job.h"
 #include "artifact_integrity.h"
 #include "asset_job.h"
 #include "export_job.h"
@@ -353,6 +354,7 @@ void publishMaster(Database &database, const QString &project, const QJsonObject
         if(result.contains("mesh_profile"))publication["mesh_profile"]=result["mesh_profile"];
     }
     if(manifest.contains("scan_master_key"))publication["scan_master_key"]=manifest["scan_master_key"];
+    if(manifest["method"]=="external_mesh")publication["source_name"]=manifest["imported_mesh"].toObject()["name"];
     publication["kind"]="master";
     query(database.db,"INSERT INTO artifacts VALUES(?,?,?)",{artifactId,"publishing",jsonText(publication)});
     check(!tree->cancelled(),"Job cancelled");
@@ -410,7 +412,8 @@ JobOutcome performJob(const QString &project, const QJsonObject &job, const QJso
             check(QDir().mkpath(work),"Cannot create native staging");
             writeJson(jobDir + "/workspace.json",{{"path",work},{"job_id",id},{"project_path",project}});
             if(job["type"]=="build_reference_model")buildReferenceModel(project,job,work,tree,outcome);
-            else if(job["type"]=="build_scan_model")performScanModelJob(project,job,config,tree,outcome);
+            else if(job["type"]=="import_mesh")performMeshImport(project,job,work,tree,outcome);
+            else if(job["type"]=="build_scan_model"||job["type"]=="optimize_game_asset")performModelJob(project,job,config,tree,outcome);
             else if(job["type"]=="lod_generate")performLodJob(project,job,config,work,tree,outcome);
             else if(isFbxExport(job["type"].toString(),job["params"].toObject()["parameters"].toObject()))performFbxJob(project,job,config,work,tree,outcome);
             else if(isPhotoMaskOperation(job["type"].toString()))performPhotoMaskJob(project,job,config,work,tree,outcome);

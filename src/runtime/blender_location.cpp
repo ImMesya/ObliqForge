@@ -79,7 +79,16 @@ QJsonObject installedFbxModules(const QJsonObject &blender) {
     return modules;
 }
 QJsonObject selectedExport(QJsonObject binding, const QJsonObject &blender, const QJsonObject &selection = {}) {
-    if (binding.isEmpty()) return {};
+    if (binding.isEmpty()) {
+        if (qualifiedBuild(blender["sha256"].toString()).isEmpty()) return {};
+        binding = bundledMeshProcessing(blender);
+        if (binding.isEmpty()) return {};
+        const auto modules = installedFbxModules(blender);
+        if (modules.isEmpty()) return {};
+        binding["operation_family"] = "fbx-export/1";
+        binding["fbx_modules"] = modules;
+        return binding;
+    }
     const auto package = selection["export_package"].toObject();
     const auto previous = binding["blender"].toObject();
     const auto path = blender["path"].toString();
@@ -154,6 +163,24 @@ QJsonObject referenceBlender(const QJsonObject &config) {
     if (!PortableBlender::supported || config["schema_version"] != 1) return {};
     return {{"version",PortableBlender::version},{"sha256",PortableBlender::executableSha256},{"runtime_dirs",QJsonArray{}}};
 }
+QJsonObject bundledMeshProcessing(const QJsonObject &blender) {
+    const auto app = QCoreApplication::applicationDirPath();
+    const auto receiptPath = app + "/scan-package.json";
+    if (!QFileInfo::exists(receiptPath)) return {};
+    const auto receipt = readJson(receiptPath);
+    const auto package = receipt["package"].toString();
+    const auto files = receipt["files"].toObject();
+    static const QRegularExpression digest("^[0-9a-f]{64}$");
+    check(digest.match(package).hasMatch() && files.contains("engine.py"), "Invalid bundled mesh processing receipt");
+    const QFileInfo scripts(app + "/scan-packages/" + package);
+    check(scripts.isDir() && scripts.canonicalFilePath() == scripts.absoluteFilePath(), "Invalid bundled mesh processing directory");
+    QJsonObject binding{{"adapter", "blender-assets/1"}, {"blender", blender},
+        {"quad_tangent_policy", "serial-native-mikk-v1"}, {"scripts_root", scripts.canonicalFilePath()},
+        {"script_sha256", files}, {"scan_uv_fallback", "scan-smart32-v1"}};
+    if (receipt["uv_overlap_repair"] == "scan-split-overlap-v1")
+        binding["scan_uv_overlap_repair"] = receipt["uv_overlap_repair"];
+    return binding;
+}
 QJsonObject blenderLocationInfo(const QJsonObject &config, const QString &selection, const QJsonObject &preference) {
     auto blender = referenceBlender(config);
     const auto path = selection.isEmpty() ? blender["path"].toString() : selection;
@@ -171,8 +198,8 @@ QJsonObject blenderLocationInfo(const QJsonObject &config, const QString &select
         info["expected_version"] = blender["version"];
         info["sha256"] = hash;
         info["executable_verified"] = true;
-        if (previous.isEmpty()) return info;
         const auto fbx = selectedExport(previous,blender,preference);
+        if (previous.isEmpty() && fbx.isEmpty()) return info;
         check(!fbx.isEmpty(), preference["export_package"].isObject()
             ? "The installed Blender does not provide the required FBX modules."
             : "Choose Blender again to use the current FBX export package.");
@@ -183,6 +210,7 @@ QJsonObject blenderLocationInfo(const QJsonObject &config, const QString &select
             check(sha256(module["path"].toString()) == module["sha256"], "FBX module differs: " + it.key());
         }
         info["fbx_modules_verified"] = true;
+        info["fbx_configured"] = true;
     } catch (const std::exception &e) { info["message"] = QString::fromUtf8(e.what()); }
     return info;
 }
@@ -221,6 +249,9 @@ QJsonObject configWithBlenderLocation(const QJsonObject &base, const QString &ru
     if (processingBlender["sha256"] == hash) {
         processing["blender"] = withPath(processingBlender,path);
         result["processing"] = processing;
+    } else if (processing.isEmpty()) {
+        const auto bundled = bundledMeshProcessing(reference);
+        if (!bundled.isEmpty()) result["processing"] = bundled;
     }
     const auto exporter = selectedExport(base["export_processing"].toObject(),reference,selection);
     if (!exporter.isEmpty()) result["export_processing"] = exporter;

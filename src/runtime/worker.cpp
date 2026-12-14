@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include "worker.h"
 #include "reference_job.h"
+#include "mesh_import_job.h"
 #include "scan_model_job.h"
 #include "asset_job.h"
 #include "blender_location.h"
@@ -21,6 +22,7 @@
 #include <QStandardPaths>
 #endif
 #include <QPointer>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -66,7 +68,7 @@ QJsonObject meshOptions(const QJsonObject &params) {
 }
 QStringList methods() {
     return QStringList{"get_capabilities","doctor","create_project","open_project","list_projects","import_photos",
-        "plan_pipeline","reconstruct","build_scan_model","build_reference_model","list_jobs","job_status","job_events","job_logs","cancel_job",
+        "plan_pipeline","reconstruct","build_scan_model","build_reference_model","import_mesh","optimize_game_asset","list_jobs","job_status","job_events","job_logs","cancel_job",
         "retry_job","list_artifacts","artifact_info","get_preview","verify_artifact","lod_generate","list_export_profiles","plan_export",
         "list_photos","list_mask_sets","mask_set_info","plan_mask_import","import_mask_set","edit_mask_set","export_mask_set"}+assetOperations();
 }
@@ -312,10 +314,12 @@ QJsonObject Worker::enqueue(const QJsonObject &config,const QString &project,con
     }
     QJsonObject processingBinding;
     QJsonObject snapshotRecovery;
-    if(isAssetOperation(type)||type=="lod_generate"||type=="build_scan_model") {
+    const bool gameWorkflow=type=="optimize_game_asset"||type=="import_mesh";
+    if(isAssetOperation(type)||type=="lod_generate"||type=="build_scan_model"||gameWorkflow) {
         processingBinding=config[isFbxExport(type,params["parameters"].toObject())?"export_processing":"processing"].toObject();
         if(type=="build_scan_model" && profileSource.isEmpty())
             processingBinding=scanProcessingBinding(processingBinding);
+        if(gameWorkflow && profileSource.isEmpty()) processingBinding=gameProcessingBinding(config);
         if(!profileSource.isEmpty()) {
             processingBinding=getJob(database.db,profileSource)["processing_binding"].toObject();
             const auto snapshot=project+"/jobs/"+profileSource+"/processing-scripts";
@@ -364,7 +368,11 @@ QJsonObject Worker::enqueue(const QJsonObject &config,const QString &project,con
             job["profile_binding"]=binding;job["profile_detail"]=detail;job["roi_policy"]=detail["roi_policy"];
             if(!profileSource.isEmpty()) job["profile_source"]=profileSource;
         }
-        if(isAssetOperation(type)||type=="lod_generate"||type=="build_scan_model")job["processing_binding"]=processingBinding;
+        if(isAssetOperation(type)||type=="lod_generate"||type=="build_scan_model"||gameWorkflow)job["processing_binding"]=processingBinding;
+        if(type=="import_mesh") {
+            job["mesh_snapshot"]=profileSource.isEmpty()?snapshotMesh(params,project+"/jobs/"+id,
+                config["minimum_free_bytes"].toInteger()):getJob(database.db,profileSource)["mesh_snapshot"].toObject();
+        }
         if(type=="build_scan_model") {
             QJsonObject photos;
             if(!profileSource.isEmpty()) {
@@ -453,7 +461,7 @@ QJsonObject Worker::status(const QString &project,const QString &id) {
     auto job=getJob(database.db,id);
     QJsonArray reports;
     QString stage=job["state"].toString();
-    for(const QString phase:{"prepare","dense","processing","integrity","lod","export","scan-model"}) {
+    for(const QString phase:{"prepare","dense","processing","integrity","lod","export","scan-model","game-asset"}) {
         const auto path=project+"/jobs/"+id+"/"+phase+"-report.json";
         if(QFileInfo::exists(path)) {
             try {
@@ -473,8 +481,9 @@ QJsonObject Worker::status(const QString &project,const QString &id) {
     if(!end.isValid()&&QStringList{"succeeded","failed","cancelled","interrupted"}.contains(job["state"].toString()))
         end=QDateTime::fromString(job["updated_utc"].toString(),Qt::ISODateWithMs);
     if(!end.isValid()) end=QDateTime::currentDateTimeUtc();
-    auto progress=(job["type"]=="verify_artifact"||job["type"]=="lod_generate"||job["type"]=="build_scan_model")?job["progress"].toObject():QJsonObject{};
-    if((job["type"]=="lod_generate"||job["type"]=="build_scan_model")&&!progress["stage"].toString().isEmpty())stage=progress["stage"].toString();
+    const bool staged=QStringList{"lod_generate","build_scan_model","import_mesh","optimize_game_asset"}.contains(job["type"].toString());
+    auto progress=(job["type"]=="verify_artifact"||staged)?job["progress"].toObject():QJsonObject{};
+    if(staged&&!progress["stage"].toString().isEmpty())stage=progress["stage"].toString();
     progress["stage"]=stage;progress["elapsed_ms"]=start.isValid()?start.msecsTo(end):0;
     if(!progress.contains("percent"))progress["percent"]=QJsonValue::Null;
     job["progress"]=progress;
@@ -499,7 +508,7 @@ QJsonObject Worker::logs(const QString &project,const QJsonObject &params) {
     QString latest;QDateTime latestTime;
     QStringList roots{work,project+"/jobs/"+id+"/logs"};
     QStringList prefixes{"0","1"};
-    if(requestedJob["type"]=="lod_generate"||requestedJob["type"]=="build_scan_model"||isFbxExport(requestedJob["type"].toString(),requestedJob["params"].toObject()["parameters"].toObject())) {
+    if(requestedJob["type"]=="lod_generate"||requestedJob["type"]=="build_scan_model"||requestedJob["type"]=="optimize_game_asset"||isFbxExport(requestedJob["type"].toString(),requestedJob["params"].toObject()["parameters"].toObject())) {
         auto children=query(database.db,"SELECT data FROM jobs ORDER BY id");
         while(children.next()) {
             const auto child=objectText(children.value(0).toString());
@@ -622,7 +631,7 @@ QJsonObject Worker::doctor(const QJsonObject &config) {
 QJsonObject Worker::dispatch(const QString &method,const QJsonObject &params) {
     // Each request sees one preference snapshot. Jobs continue with the bindings stored at submission.
     const bool usesBlender = method=="get_capabilities" || method=="list_export_profiles" || method=="plan_export"
-        || method=="doctor" || method=="build_reference_model" || method=="build_scan_model" || method=="plan_pipeline" || method=="reconstruct" || method=="lod_generate" || isAssetOperation(method);
+        || method=="doctor" || method=="build_reference_model" || method=="build_scan_model" || method=="import_mesh" || method=="optimize_game_asset" || method=="plan_pipeline" || method=="reconstruct" || method=="lod_generate" || isAssetOperation(method);
     auto config = baseConfig;
     QString preferenceError;
     if (usesBlender) {
@@ -651,9 +660,10 @@ QJsonObject Worker::dispatch(const QString &method,const QJsonObject &params) {
             {"max_event_page",100},{"heavy_concurrency",1},{"units","unknown"},
             {"scan_mesh_profiles",QJsonArray{"balanced","quality","game"}},
             {"reference_mesh_profiles",QJsonArray{"balanced","quality","game"}},{"partial_reference_views",true},
+            {"reference_calibration",true},
             {"processing",processingCapabilities()},{"lod",lodCapabilities()},{"photo_masks",photoMaskCapabilities(config)},
             {"export_profiles",preferenceError.isEmpty()?exportProfiles(config):QJsonObject{{"profiles",QJsonArray{}},{"available",false},{"error",preferenceError},{"unreal_import","unverified"}}},
-            {"pipeline","COLMAP CPU SIFT / OpenMVS CPU or CUDA / Blender validation and derived assets"}};
+            {"pipeline","Blender static mesh optimization, UVs, baking and export; optional COLMAP and OpenMVS photo reconstruction"}};
     }
     if(method=="list_export_profiles") {only(params,{});return exportProfiles(config);}
     if(method=="doctor") {only(params,{});return doctor(config);}
@@ -709,9 +719,43 @@ QJsonObject Worker::dispatch(const QString &method,const QJsonObject &params) {
     }
     if(method=="open_project") {only(params,{"path"});return openProject(requiredString(params,"path"));}
     const auto project=projectPath(requiredString(params,"project_id",64));
+    if(method=="import_mesh") {
+        only(params,{"project_id","path","idempotency_key"});
+        const auto options=meshImportOptions(requiredString(params,"path"),readRoots);
+        return enqueue(config,project,method,options,requiredString(params,"idempotency_key",128));
+    }
+    if(method=="optimize_game_asset") {
+        only(params,{"project_id","source_artifact_id","mesh_profile","triangle_limit","texture_size","bake_device","idempotency_key"});
+        auto options=meshOptions(params);
+        const auto device=params.contains("bake_device")?requiredString(params,"bake_device",16):QStringLiteral("gpu_preferred");
+        require(QStringList{"gpu_preferred","cpu_only","gpu_required"}.contains(device),"Choose gpu_preferred, cpu_only or gpu_required for bake_device");
+        const auto source=registeredArtifact(project,requiredString(params,"source_artifact_id",64));
+        const auto manifest=source["manifest"].toObject();
+        require(manifest["kind"]=="master"&&manifest["method"]=="external_mesh","Select a model from Import 3D model");
+        options["source_artifact_id"]=source["artifact_id"];
+        options["source_manifest_sha256"]=source["manifest_sha256"];
+        options["bake_device"]=device;
+        return enqueue(config,project,method,options,requiredString(params,"idempotency_key",128));
+    }
     if(method=="build_reference_model") {
-        only(params,{"project_id","idempotency_key","mesh_profile","triangle_limit","texture_size"});
-        const auto options=meshOptions(params);
+        only(params,{"project_id","idempotency_key","mesh_profile","triangle_limit","texture_size","reference_calibration"});
+        auto options=meshOptions(params);
+        if(params.contains("reference_calibration")) {
+            require(params["reference_calibration"].isObject(),"Reference calibration must be an object.");
+            const auto calibration=params["reference_calibration"].toObject();
+            const QStringList fields{"width_mm","depth_mm","height_mm","frame_width_mm"};
+            require(calibration.size()==fields.size(),"Enter width, depth, height and frame width in millimeters.");
+            for(const auto &field:fields) {
+                const double value=calibration[field].toDouble();
+                require(std::isfinite(value) && value>0,"Enter a finite positive measurement for "+field);
+            }
+            const double width=calibration["width_mm"].toDouble(), depth=calibration["depth_mm"].toDouble();
+            const double height=calibration["height_mm"].toDouble(), frameWidth=calibration["frame_width_mm"].toDouble();
+            const double longest=std::max({width,depth,height});
+            require(longest<1e8 && std::min({width,depth,height})/longest>=0.05,"Reference dimensions are outside the supported range.");
+            require(frameWidth>std::hypot(width,depth),"The shared orthographic frame must be wider than the object diagonal.");
+            options["reference_calibration"]=calibration;
+        }
         return enqueue(config,project,method,options,requiredString(params,"idempotency_key",128));
     }
     if(method=="plan_export") {

@@ -77,7 +77,9 @@ void buildReferenceModel(const QString &project, const QJsonObject &job, const Q
             input[it.key()]=normalized;
         }
     }
-    const auto meshOptions=job["params"].toObject();
+    auto meshOptions=job["params"].toObject();
+    const auto calibration=meshOptions.take("reference_calibration");
+    if(calibration.isObject())input["_reference_calibration"]=calibration;
     if(meshOptions.contains("mesh_profile"))input["_mesh_options"]=meshOptions;
     durableWriteJson(work+"/inputs.json",input);
     const auto output=work+"/master";
@@ -107,6 +109,10 @@ void buildReferenceModel(const QString &project, const QJsonObject &job, const Q
         }
     }
     const auto report=readJson(output+"/reference.json");
+    if(calibration.isObject()) {
+        const auto resolved=report["detail_constraints"].toObject()["calibration"].toObject();
+        check(resolved["parameters"]==calibration,"Reference build did not confirm the requested calibration.");
+    }
     if(meshOptions.contains("mesh_profile")) {
         check(report["mesh_profile"]==meshOptions["mesh_profile"],"Reference build did not confirm the requested mesh profile");
         if(meshOptions.contains("texture_size")) {
@@ -127,6 +133,7 @@ void buildReferenceModel(const QString &project, const QJsonObject &job, const Q
         {"files",treeHashes(output)},{"validation",QJsonObject{{"status","passed"},{"scope","format, color map, closed source mesh and silhouette agreement"},
             {"preview_orientation",QJsonObject{{"world_up",QJsonArray{0,0,1}}}},{"previews",previews}}}};
     QJsonObject result{{"method",report["method"]},{"quality_status","quality_limited"},{"actual_triangles",report["triangles"]}};
+    if(report["input_check"].isObject())result["input_check"]=report["input_check"];
     if(binding.contains("superseded_views"))manifest["superseded_views"]=binding["superseded_views"];
     if(meshOptions.contains("mesh_profile"))result["mesh_profile"]=meshOptions["mesh_profile"];
     publishMaster(database,project,job,output,manifest,result,tree,outcome);

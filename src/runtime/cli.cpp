@@ -68,11 +68,13 @@ int main(int argc,char **argv) {
         }
         if(method=="help"||method.isEmpty()) {
             out<<"Usage: obliqforge-cli --runtime DIR METHOD [--params JSON | --params-file FILE] [--json] [--wait] [--timeout MS]\n"
-                <<"Methods: get_capabilities doctor create_project open_project list_projects import_photos plan_pipeline reconstruct build_reference_model build_scan_model\n"
+                <<"Methods: get_capabilities doctor create_project open_project list_projects import_mesh optimize_game_asset\n"
+                <<"         import_photos plan_pipeline reconstruct build_reference_model build_scan_model\n"
                 <<"         list_jobs job_status job_events job_logs cancel_job retry_job list_artifacts artifact_info get_preview verify_artifact\n"
                 <<"         analyze_mesh prepare_mesh optimize_mesh remesh_quad unwrap_uv bake_textures export_asset lod_generate\n"
                 <<"         list_photos plan_mask_import import_mask_set edit_mask_set list_mask_sets mask_set_info export_mask_set\n"
                 <<"         list_export_profiles plan_export (export_asset format=fbx uses explicit typed profile/units/source_axes)\n"
+                <<"Optimize an existing static FBX or GLB with import_mesh, then optimize_game_asset. Choose quality, balanced, or game and set optional triangle_limit and texture_size.\n"
                 <<"build_scan_model: overlapping photos to verified GLB/OBJ; mesh_profile=quality|balanced|game (default balanced); optional triangle_limit, texture_size.\n"
                 <<"Reference model options: mesh_profile=balanced|game|quality, optional triangle_limit=500..1000000 and texture_size=1024|2048|4096.\n"
                 <<"Photo masks: cpu-masks-v1/cuda-masks-v1 require pinned mask_set {artifact_id,manifest_sha256}\n"

@@ -1,17 +1,14 @@
 # ObliqForge Studio
 
-Studio runs in the existing Qt Quick 6.8.5 app. The local worker supplies project, job, and result states. The viewer uses Qt Quick 3D and the existing artifact loader.
+Studio opens new projects in **Optimize**. Import a static FBX or GLB, choose a preset and select **Optimize and bake**. The local worker preserves the source. Use **Compare to source** to inspect the same detail with the camera held in place, then export. [First model walkthrough](optimize-game-model.md).
 
 ## Features and entry points
 
 | Feature | Where in Studio | Handler and contract |
 | --- | --- | --- |
 | Create or open a project | Welcome screen, File menu, project menu | `Controller::createNamedProject`, `createProject`, `openProject` |
-| Import a folder or individual files | Source photos → Add photos | `Controller::importPhotos`, `PhotoWorkspace` |
-| Build from a photo set or eight reference views | Build → Method | `buildScanModel`, `buildReferenceModel`, `selectReferenceViews`. Older workers expose `reconstruct`. |
-| Choose or customize Quality, Balanced, and Game ready | Build → Quality preset and Advanced | `mesh_profile`, `triangle_limit`, `texture_size` |
-| Build a scan master, select a CPU/CUDA profile, and choose a mask policy | Photo set → Advanced | `planReconstruction`, `reconstruct`, `reconstructMasked`. Studio shows qualification status. |
-| Edit, import, or publish photo masks | Source photos → Add photos → Photo masks, or Edit → Photo masks | `PhotoMaskPanel`, `PhotoWorkspace`, `requestPhotoMasks` |
+| Import a static model and build a game asset | Optimize → Import 3D model → Optimize and bake | `import_mesh`, `optimize_game_asset`. Choose a preset, with optional triangle and map limits. |
+| Compare the optimizer input and result | Optimize → Compare to source / Back to optimized | Studio holds the current camera and display mode across the two verified artifacts. |
 | View the model and source photos | Model → Textured, Wireframe, Fit, or projection controls. Photo → Fit or 100% | `Viewer`, `LodView`, and files from `PhotoWorkspace`. The grid and axes follow the camera. The 100% view uses the selected photo's pixel dimensions. |
 | Clean up or simplify a mesh, create editable quads, lay out UVs, or bake maps | Prepare → Select an operation | `ProcessingPanel`, `Controller::processArtifact` |
 | Build, open, or view LODs | Prepare → Levels of detail. File → Open portable LOD. LOD menu in Model | `LodPanel`, `lod_generate`, `LodView` |
@@ -25,13 +22,15 @@ Studio runs in the existing Qt Quick 6.8.5 app. The local worker supplies projec
 
 For FBX, Studio uses the existing workflow to verify the source and select its profile, units, and axes. The worker determines where to publish exports. For a published export, the dialog opens the selected result folder. The unknown-scale flag, historical quality warnings, and Unreal status come from the source and profile.
 
+The **Photos** tab opens the source-photo sidebar and the separate [reconstruction workflow](photo-reconstruction.md).
+
 ## Blender
 
 Use **Settings → Tools → Browse** to select an installed Blender. On Windows x64 the setup guide also offers the Blender 5.2.3 LTS ZIP. The table records the Windows x64 builds tested with ObliqForge.
 
 | Blender | Distribution and build | Verified |
 | --- | --- | --- |
-| 5.2.3 LTS | blender.org, `e13b728c6880` | Studio selection, reference-view API and image dependencies, static FBX export and import |
+| 5.2.3 LTS | blender.org, `e13b728c6880` | Game optimization, map baking, Studio comparison, and static FBX round-trip |
 | 5.3.1 | Steam, `6dba84d904e6` | Studio selection, reference-view API and image dependencies, static FBX export, import and portable ZIP for Buddha LOD0–LOD3 |
 
 You can select other versions. Compatibility outside the table is unverified. After an in-place Steam update, new jobs use the current Blender at the saved path. Queued jobs, retries, and scan-processing profiles retain their original tool bindings.
