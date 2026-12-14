@@ -2,7 +2,7 @@
 
 **A local optimizer for static game models.** Bring a detailed FBX or GLB, set a triangle budget, and get a lighter mesh with new UVs and baked textures. Compare the same detail on the source and the optimized result before exporting.
 
-[Download ObliqForge 0.4.1 Preview](https://github.com/ImMesya/ObliqForge/releases/tag/v0.4.1) · [Optimize your first model](docs/optimize-game-model.md) · [Build from source](docs/releases.md#build-locally)
+[Download ObliqForge](https://github.com/ImMesya/ObliqForge/releases/latest) · [Optimize your first model](docs/optimize-game-model.md) · [Build from source](docs/releases.md#build-locally)
 
 ![Workbench vise in ObliqForge Studio before and after optimization. The mesh goes from 50,070 to 7,508 triangles.](docs/screenshots/optimizer-workbench.png)
 

@@ -1,6 +1,6 @@
 # Download and run the game asset optimizer
 
-Download the [current optimizer preview](https://github.com/ImMesya/ObliqForge/releases/tag/v0.4.1) and `SHA256SUMS.txt` from GitHub. Compare the archive's SHA-256 with the matching entry, then extract the whole archive into a new directory.
+Download the archive for your platform and `SHA256SUMS.txt` from the [latest ObliqForge release](https://github.com/ImMesya/ObliqForge/releases/latest). Compare the archive's SHA-256 with the matching entry, then extract the whole archive into a new directory.
 
 - **Windows 11 x64.** Extract `ObliqForge-<version>-windows-x64.zip` and start `obliqforge.exe`. Keep the worker, CLI, and Qt runtime in the extracted directory. The app uses the installed Microsoft Visual C++ v14 x64 runtime. Install it from [Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) if needed.
 - **Ubuntu 24.04 x64.** Extract `ObliqForge-<version>-linux-x64.tar.gz` with `tar -xzf` and run `./obliqforge` from the extracted directory. The desktop needs an X11 or XWayland session with OpenGL, the system OpenSSL 3 and XCB libraries, and a working graphics driver.
@@ -15,7 +15,7 @@ The optional [Photos workspace](photo-reconstruction.md) requires COLMAP and Ope
 
 The MCP bridge runs in a separate Python environment with dependencies prepared for the current platform. Studio and the CLI can connect to the worker without Python.
 
-Preview builds are available as manual downloads. Studio checks the public GitHub Releases endpoint after the window loads. **Settings → General** provides **Check for updates** and **Check for updates at startup**. If a newer stable release contains an archive for the current platform, Studio offers **Download update**. The button opens the archive in your browser. Extract the new archive into a new directory and launch it when ready. Workspaces, projects, and preferences are stored independently of the archive. Offline startup is supported. Development builds can omit the release repository, and `OBLIQFORGE_NO_UPDATE_CHECK=1` disables requests for a specific invocation.
+Studio checks the latest public GitHub release after the window loads. **Settings → General** provides **Check for updates** and **Check for updates at startup**. If a newer release contains an archive for the current platform, Studio offers **Download update**. The button opens the archive in your browser. Extract the archive into a new directory and launch it when ready. Workspaces, projects, and preferences are stored independently of the archive. Offline startup is supported. Development builds can omit the release repository, and `OBLIQFORGE_NO_UPDATE_CHECK=1` disables requests for a specific invocation.
 
 ## Build locally
 
