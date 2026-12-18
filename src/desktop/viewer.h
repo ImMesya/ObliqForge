@@ -13,6 +13,7 @@ struct ViewerPartData {
     QByteArray vertices;
     QImage texture;
     QImage normalMap,aoMap;
+    bool packedOrm=false;
     float roughness=0.8f,metallic=0;
     QColor diffuse{Qt::white};
     QVector3D minimum, maximum;

@@ -8,14 +8,17 @@ StudioDialog {
     required property bool busy
     signal resetLayout
     signal showLogs
+    signal installTools
     property int page: 1
     readonly property var languageCodes: ["en", "ru", "uk", "de", "fr"]
     modal: true
-    width: parent ? Math.min(740, parent.width - 32) : 740
-    height: parent ? Math.min(496, parent.height - 32) : 496
+    width: parent ? Math.min(820, parent.width - 32) : 820
+    height: parent ? Math.min(634, parent.height - 32) : 634
     title: qsTr("Settings")
-    onOpened: if (controller.hasRuntime)
+    onOpened: if (controller.hasRuntime) {
         controller.inspectBlenderLocation()
+        studioSetup.findTools()
+    }
     contentItem: ColumnLayout {
         spacing: 12
         RowLayout {
@@ -142,10 +145,32 @@ StudioDialog {
                         }
                         BlenderSettingsPane {
                             Layout.fillWidth: true
-                            enabled: controller.hasRuntime && !dialog.busy
+                            enabled: controller.hasRuntime && !dialog.busy && !studioSetup.busy
                         }
+                        StudioBlenderSearch {
+                            Layout.fillWidth: true
+                            guideMode: false
+                            visible: controller.hasRuntime
+                            enabled: !dialog.busy && !studioSetup.busy
+                        }
+                        StudioButton {
+                            text: studioSetup.downloadAvailable ? qsTr("Download Blender or import ZIP…")
+                                : qsTr("Open the Blender download page")
+                            visible: controller.hasRuntime
+                            enabled: !dialog.busy
+                            onClicked: {
+                                if (studioSetup.downloadAvailable) {
+                                    dialog.close();
+                                    dialog.installTools();
+                                } else {
+                                    Qt.openUrlExternally("https://www.blender.org/download/");
+                                }
+                            }
+                        }
+                        StudioPhotoTools { Layout.fillWidth: true; visible: controller.hasRuntime }
                         StudioField {
                             label: qsTr("Profile")
+                            visible: toolProfile.count > 0
                             labelWidth: 84
                             Layout.fillWidth: true
                             StudioCombo {
@@ -160,7 +185,7 @@ StudioDialog {
                             }
                         }
                         Repeater {
-                            model: [
+                            model: toolProfile.count ? [
                                 {
                                     label: "COLMAP",
                                     names: ["colmap"]
@@ -169,7 +194,7 @@ StudioDialog {
                                     label: "OpenMVS",
                                     names: ["DensifyPointCloud"]
                                 }
-                            ]
+                            ] : []
                             delegate: StudioField {
                                 id: tool
                                 required property var modelData
@@ -228,15 +253,46 @@ StudioDialog {
                         width: processingScroll.availableWidth
                         spacing: 10
                         Label {
-                            text: qsTr("Processing profiles")
+                            text: qsTr("Texture baking")
                             font.pointSize: Studio.sectionPt
                             font.weight: Font.DemiBold
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: qsTr("The connected worker reports CPU and CUDA support per profile and operation.")
+                            text: !controller.connected ? qsTr("Connect to the local worker to check available options.")
+                                : controller.cyclesHipSupported ? qsTr("Blender Cycles can use NVIDIA (CUDA), AMD (HIP) or CPU. Auto tries CUDA, then HIP, then CPU.")
+                                : qsTr("This worker supports CPU and NVIDIA CUDA. Start the new worker to enable AMD HIP.")
                             wrapMode: Text.Wrap
                             color: Studio.secondary
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Choose a bake device under Optimize → Optimization settings. Blender checks the hardware when the job runs.")
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            objectName: "processingLastBake"
+                            readonly property var lastBake: controller.jobs.find(job => job.state === "succeeded" && job.type === "optimize_game_asset" && job.result?.bake_device_effective)
+                            text: lastBake ? qsTr("Last completed bake in this project · %1").arg(lastBake.result.bake_device_effective)
+                                : qsTr("No completed bake reported for this project yet.")
+                            color: lastBake ? Studio.success : Studio.secondary
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 10
+                            text: qsTr("Photo reconstruction")
+                            font.pointSize: Studio.sectionPt
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: controller.profileDetails.length
+                                ? qsTr("Photo profiles have separate hardware requirements. HIP applies to baking only.")
+                                : qsTr("No photo profiles installed. Optimizing an FBX or GLB only needs Blender.")
+                            color: Studio.secondary
+                            wrapMode: Text.Wrap
                         }
                         Repeater {
                             model: controller.profileDetails
@@ -305,6 +361,7 @@ StudioDialog {
                 enabled: !dialog.busy
                 onClicked: {
                     controller.inspectBlenderLocation();
+                    studioSetup.findTools();
                     if (controller.connected)
                         controller.refreshCapabilities();
                 }

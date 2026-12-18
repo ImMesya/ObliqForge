@@ -12,6 +12,31 @@ from artifact_io import clear, export_obj, render_previews, save_state
 from geometry import active, require, stats, triangulate, write
 
 
+def check_glb_uv(descriptor):
+    # Blender fills missing coordinates with zeros when another primitive of
+    # the same mesh has UVs. Validate texture bindings before that conversion.
+    materials = descriptor.get('materials', [])
+    for mesh in descriptor.get('meshes', []):
+        for primitive in mesh.get('primitives', []):
+            if 'material' not in primitive:
+                continue
+            index = primitive['material']
+            require(isinstance(index, int) and 0 <= index < len(materials),
+                    'INVALID_GLB: unknown material index')
+            material = materials[index]
+            groups = [material, material.get('pbrMetallicRoughness', {})]
+            groups.extend(material.get('extensions', {}).values())
+            for group in groups:
+                for key, texture in group.items():
+                    if not key.endswith('Texture') or not isinstance(texture, dict) or 'index' not in texture:
+                        continue
+                    transform = texture.get('extensions', {}).get('KHR_texture_transform', {})
+                    channel = transform.get('texCoord', texture.get('texCoord', 0))
+                    attribute = f'TEXCOORD_{channel}'
+                    require(attribute in primitive.get('attributes', {}),
+                            f'SOURCE_UV_MISSING: material {index} needs {attribute} for {key}')
+
+
 def import_glb(source):
     with source.open('rb') as stream:
         magic, version, size, length, kind = struct.unpack('<4sIII4s', stream.read(20))
@@ -23,6 +48,7 @@ def import_glb(source):
             'EXTERNAL_TEXTURES: export a GLB with embedded images and buffers')
     require(not descriptor.get('skins') and not descriptor.get('animations'),
             'STATIC_MESH_REQUIRED: GLB contains animation or skinning')
+    check_glb_uv(descriptor)
     return bpy.ops.import_scene.gltf(filepath=str(source), import_pack_images=True)
 
 
@@ -42,6 +68,24 @@ def import_fbx(source):
                                         use_custom_props=False)
     finally:
         image_utils.load_image = original
+
+
+def prepare_source_uv(obj, textured_slots):
+    layers = obj.data.uv_layers
+    if not layers:
+        require(not textured_slots or not any(p.material_index in textured_slots for p in obj.data.polygons),
+                f'SOURCE_UV_MISSING: textured mesh "{obj.name}" has no UV coordinates')
+        layers.new(name='UVMap', do_init=False)
+    # Blender joins by layer name, so different FBX names can silently leave
+    # whole objects with zero UVs. Preserve additional explicitly named maps.
+    primary = next((layer for layer in layers if layer.active_render), layers.active)
+    if primary.name != 'UVMap':
+        if 'UVMap' in layers:
+            layers['UVMap'].name = 'ObliqForgeSecondaryUV'
+        primary.name = 'UVMap'
+    require(primary.name == 'UVMap', 'SOURCE_UV_CONFLICT: cannot share the primary UV layer')
+    layers.active_index = layers.find('UVMap')
+    primary.active_render = True
 
 
 def import_mesh(source, output):
@@ -64,7 +108,8 @@ def import_mesh(source, output):
     for obj in objects:
         if not obj.material_slots:
             obj.data.materials.append(neutral)
-        for slot in obj.material_slots:
+        textured_slots = set()
+        for index, slot in enumerate(obj.material_slots):
             if slot.material is None:
                 slot.material = neutral
             mat = slot.material
@@ -77,12 +122,11 @@ def import_mesh(source, output):
                 require(image.packed_file is not None, 'EXTERNAL_TEXTURES: embed the source images in FBX or GLB')
                 require(min(image.size) > 0, 'SOURCE_TEXTURE_UNDECODABLE: ' + image.name)
                 embedded_images.add(image.name)
+                textured_slots.add(index)
+        prepare_source_uv(obj, textured_slots)
         matrix = obj.matrix_world.copy()
         obj.parent = None
         obj.matrix_world = matrix
-        if not obj.data.uv_layers.active:
-            obj.data.uv_layers.new(name='UVMap', do_init=False)
-    require(source_uv or not embedded_images, 'SOURCE_UV_MISSING: a textured mesh has no UV coordinates')
 
     active(objects[0])
     for obj in objects:

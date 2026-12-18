@@ -1,4 +1,5 @@
 """Pinned FBX CPU serialization, raw attributes and order-independent checks."""
+import hashlib
 import importlib
 import json
 import math
@@ -155,6 +156,15 @@ def raw_fbx(path):
     geometries = [entry for entry in objects.elems if entry.id == b'Geometry' and entry.props[2] == b'Mesh']
     require(len(geometries) == 1, 'FBX_SINGLE_MESH_REQUIRED')
     geometry = geometries[0]
+    smoothing = child(geometry, b'LayerElementSmoothing', False)
+    edge_flags = None
+    if smoothing is not None and prop(smoothing, b'MappingInformationType') == b'ByEdge':
+        values = np.asarray(prop(smoothing, b'Smoothing'))
+        require(prop(smoothing, b'ReferenceInformationType') == b'Direct'
+                and len(values) == len(prop(geometry, b'Edges')) > 0
+                and np.all((values == 0) | (values == 1)), 'FBX_INVALID_EDGE_SMOOTHING')
+        edge_flags = {'edges': len(values), 'smooth': int(np.count_nonzero(values)),
+                      'sha256': hashlib.sha256(values.astype(np.uint8).tobytes()).hexdigest()}
     xyz = np.asarray(prop(geometry, b'Vertices'), float).reshape(-1, 3)
     encoded = np.asarray(prop(geometry, b'PolygonVertexIndex'), np.int64)
     ends = np.where(encoded < 0)[0]
@@ -194,7 +204,7 @@ def raw_fbx(path):
             record = child(entry, key, False)
             if record: paths.append({'property': key.decode(), 'path': text(record.props[0]).replace('\\', '/')})
     for item in paths: contained(Path(path).parent, item['path'])
-    return result, {'version': version, 'settings': settings, 'texture_paths': paths,
+    return result, {'version': version, 'settings': settings, 'texture_paths': paths, 'edge_smoothing': edge_flags,
                     'parser_module_sha256': digest(parser.__file__),
                     'absolute_property_audit':{'status':'passed','strings_checked':strings_checked,
                         'unused_pinned_header_placeholder':'/foobar.fbx','placeholder_locations':known_placeholders,
@@ -275,13 +285,16 @@ def export_native(obj, destination, profile, expected_exporter_sha, source_to_bl
     require(not obj.modifiers, 'FBX_MODIFIERS_NOT_ALLOWED')
     bpy.context.scene.unit_settings.system = 'METRIC'
     bpy.context.scene.unit_settings.scale_length = 1.0
+    # Interchange also expects a smoothing layer when importing explicit
+    # corner normals. Export the existing edge flags without editing the mesh.
+    smoothing = 'EDGE' if profile['id'] == 'fbx-unreal-static-v1' else 'OFF'
     try:
         module._gen_vid_path = portable_path
         module.save = save_in_source_frame
         outcome = bpy.ops.export_scene.fbx(filepath=str(destination), use_selection=True, object_types={'MESH'},
             global_scale=1.0, apply_unit_scale=True, apply_scale_options='FBX_SCALE_NONE',
             use_space_transform=True, bake_space_transform=True, use_mesh_modifiers=False,
-            mesh_smooth_type='OFF', use_tspace=True, use_triangles=False, bake_anim=False,
+            mesh_smooth_type=smoothing, use_tspace=True, use_triangles=False, bake_anim=False,
             add_leaf_bones=False, use_custom_props=False, path_mode='RELATIVE', embed_textures=False,
             **profile['exporter_axes'])
     finally:
@@ -289,6 +302,7 @@ def export_native(obj, destination, profile, expected_exporter_sha, source_to_bl
         module.save = original_save
     require(outcome == {'FINISHED'} and Path(destination).is_file(), 'FBX_EXPORT_FAILED')
     return {'status': 'passed', 'exporter_module_sha256': expected_exporter_sha,
+            'mesh_smooth_type': smoothing,
             'relative_path_policy': 'invocation-local-relative-video-path/1', 'restored_after_export': module._gen_vid_path is original,
             'coordinate_policy': 'native-global-matrix-no-normal-reencode/1',
             'source_to_blender_row_major': [list(row) for row in source_matrix],

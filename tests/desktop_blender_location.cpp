@@ -82,6 +82,11 @@ int main(int argc, char **argv) {
         if (base["processing"].toObject()["blender"].toObject()["sha256"]!=digest)
             check(effective["processing"]==base["processing"],"Selecting another build changed the existing processing binding");
         writeJson(dir+"/blender.exe",{{"fixture","different executable"}});
+        auto changed=blenderSelection(dir);
+        changed["path"]=dir+"/blender.exe";
+        const auto passive=blenderLocationInfo(base,changed["path"].toString(),changed);
+        check(!passive["executable_verified"].toBool() && passive["message"].toString().contains("saved location changed"),
+              "An unrecognized replacement should require explicit selection before probing");
         reopened.chooseBlender(QUrl::fromLocalFile(dir+"/blender.exe").toString());
         check(selectedBlender(dir)==selected && !reopened.blenderLocation()["message"].toString().isEmpty(),
               "An incompatible selection replaced the saved copy or showed no error");

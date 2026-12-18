@@ -2,6 +2,7 @@
 #include "job_runner.h"
 bool isAssetOperation(const QString &operation);
 QStringList assetOperations();
+QStringList bakeDevicePolicies();
 QJsonObject normalizeAssetParameters(const QString &operation,const QJsonObject &parameters,bool lodStage=false);
 QJsonObject registeredArtifact(const QString &project,const QString &artifactId);
 QJsonObject processingCapabilities();

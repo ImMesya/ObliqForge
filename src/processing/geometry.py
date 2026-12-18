@@ -53,12 +53,14 @@ def components(obj):
         if size[a]<size[b]:a,b=b,a
         parent[b]=a;size[a]+=size[b]
     labels=np.array([find(i) for i in range(len(xyz))],np.int32)
-    roots,first=np.unique(labels[tri[:,0]],return_index=True)
-    ordered=roots[np.argsort(first)]
+    # Group faces once, retaining first-face component IDs and stable face order.
+    face_roots=labels[tri[:,0]]
+    grouped=np.argsort(face_roots,kind="stable")
+    starts=np.r_[0,np.flatnonzero(np.diff(face_roots[grouped]))+1,len(tri)]
     area=np.linalg.norm(np.cross(xyz[tri[:,1]]-xyz[tri[:,0]],xyz[tri[:,2]]-xyz[tri[:,0]]),axis=1)*.5
     result=[];face_labels=np.empty(len(tri),np.int32)
-    for index,root in enumerate(ordered):
-        faces=np.flatnonzero(labels[tri[:,0]]==root);vertices=np.unique(tri[faces])
+    for index,group in enumerate(np.argsort(grouped[starts[:-1]])):
+        faces=grouped[starts[group]:starts[group+1]];vertices=np.unique(tri[faces])
         face_labels[faces]=index
         slots,counts=np.unique(mat[faces],return_counts=True)
         result.append({"id":f"component-{index:04d}","triangles":len(faces),"vertices":len(vertices),
@@ -66,6 +68,27 @@ def components(obj):
                        "bounds_max":xyz[vertices].max(axis=0).tolist(),"first_triangle":int(faces[0]),
                        "materials":{str(int(k)):int(v) for k,v in zip(slots,counts)}})
     return result,face_labels
+
+def edge_counts(tri):
+    """Sort undirected edge IDs with the winding stored in the low bit."""
+    # Vertex indices are nonnegative int32. Each pair plus one bit fits in
+    # signed int64, including meshes with more than 65535 distinct vertices.
+    keys=np.empty((3,len(tri)),np.int64)
+    for i in range(3):
+        a,b=tri[:,i],tri[:,(i+1)%3]
+        keys[i]=np.minimum(a,b)
+        keys[i]<<=31
+        keys[i]|=np.maximum(a,b)
+        keys[i]<<=1
+        keys[i]|=a<b
+    keys=keys.ravel()
+    keys.sort()
+    starts=np.r_[0,np.flatnonzero((keys[:-1]^keys[1:])>1)+1,len(keys)]
+    counts=np.diff(starts)
+    pairs=starts[:-1][counts==2]
+    return {"boundary_edges":int(np.count_nonzero(counts==1)),
+            "nonmanifold_edges":int(np.count_nonzero(counts>2)),
+            "inconsistent_oriented_shared_edges":int(np.count_nonzero(keys[pairs]==keys[pairs+1]))}
 
 def stats(obj,with_components=False):
     xyz,tri,_,_=arrays(obj)
@@ -75,16 +98,10 @@ def stats(obj,with_components=False):
     diagonal=float(np.linalg.norm(xyz.max(axis=0)-xyz.min(axis=0)))
     require(diagonal>0,"ZERO_EXTENT")
     doubled=np.linalg.norm(np.cross(xyz[tri[:,1]]-xyz[tri[:,0]],xyz[tri[:,2]]-xyz[tri[:,0]]),axis=1)
-    e=np.concatenate((tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]))
-    direction=np.where(e[:,0]<e[:,1],1,-1)
-    unique,inverse,counts=np.unique(np.sort(e,axis=1),axis=0,return_inverse=True,return_counts=True)
-    sums=np.bincount(inverse,weights=direction)
     result={"vertices":len(xyz),"faces":len(obj.data.polygons),"triangles":len(tri),"bounds_min":xyz.min(axis=0).tolist(),
             "bounds_max":xyz.max(axis=0).tolist(),"diagonal":diagonal,"surface_area":float(doubled.sum()*.5),
             "degenerate_triangles":int(np.count_nonzero(doubled<=diagonal*diagonal*1e-12)),
-            "unused_vertices":len(xyz)-len(np.unique(tri)),"boundary_edges":int(np.count_nonzero(counts==1)),
-            "nonmanifold_edges":int(np.count_nonzero(counts>2)),
-            "inconsistent_oriented_shared_edges":int(np.count_nonzero((counts==2)&(sums!=0))),
+            "unused_vertices":len(xyz)-len(np.unique(tri)),**edge_counts(tri),
             "component_rule":"connected by shared vertex indices; UV seams do not split topology"}
     if with_components:result["components"]=components(obj)[0]
     return result
@@ -167,6 +184,47 @@ def unwrap(obj,resolution,padding,criteria):
     bpy.ops.object.mode_set(mode="OBJECT")
     return uv_check(obj,resolution,padding,criteria)
 
+def raster_counts(triangles,labels,size):
+    """Test pixel centers in bounded batches, preserving first-face ownership."""
+    counts=np.zeros(size*size,np.uint32)
+    owners=np.full(size*size,len(triangles),np.int32)
+    intra=np.zeros(size*size,bool)
+    inter=np.zeros(size*size,bool)
+    for start in range(0,len(triangles),32768):
+        q=triangles[start:start+32768]*size
+        low=np.maximum(0,np.floor(q.min(axis=1)-.5).astype(np.int64))
+        high=np.minimum(size-1,np.ceil(q.max(axis=1)-.5).astype(np.int64))
+        extent=np.maximum(0,high+1-low)
+        a=q[:,0]
+        ab=q[:,1]-a
+        ac=q[:,2]-a
+        det=ab[:,0]*ac[:,1]-ab[:,1]*ac[:,0]
+        areas=extent[:,0]*extent[:,1]
+        areas[np.abs(det)<1e-14]=0
+        ends=np.cumsum(areas)
+        # Even one large bounding box can span the whole atlas.
+        for first in range(0,int(ends[-1]),131072):
+            index=np.arange(first,min(first+131072,ends[-1]),dtype=np.int64)
+            face=np.searchsorted(ends,index,side="right")
+            offset=index-(ends[face]-areas[face])
+            y,x=np.divmod(offset,extent[face,0])
+            x+=low[face,0]
+            y+=low[face,1]
+            dx=x+.5-a[face,0]
+            dy=y+.5-a[face,1]
+            u=(dx*ac[face,1]-dy*ac[face,0])/det[face]
+            v=(ab[face,0]*dy-ab[face,1]*dx)/det[face]
+            inside=(u>1e-7)&(v>1e-7)&(u+v<1-1e-7)
+            hits=face[inside]+start
+            pixels=y[inside]*size+x[inside]
+            np.add.at(counts,pixels,1)
+            np.minimum.at(owners,pixels,hits)
+            previous=owners[pixels]
+            same=labels[previous]==labels[hits]
+            intra[pixels[same&(previous!=hits)]]=True
+            inter[pixels[~same]]=True
+    return tuple(int(np.count_nonzero(c)) for c in (counts,counts>1,intra,inter))
+
 def uv_check(obj,resolution,padding,criteria):
     from diagnostics import island_labels
     xyz,tri,loops,_=arrays(obj);require(obj.data.uv_layers.active is not None,"UV_MISSING")
@@ -176,29 +234,14 @@ def uv_check(obj,resolution,padding,criteria):
     require(np.all(cross>1e-16),"UV_ZERO_AREA")
     require(uv.min()>=-1e-6 and uv.max()<=1+1e-6,"UV_OUT_OF_BOUNDS")
     size=min(criteria["uv_raster_resolution"],resolution)
-    counts=np.zeros((size,size),np.uint16);owners=np.zeros((size,size),np.int32)
-    intra=np.zeros((size,size),bool);inter=np.zeros((size,size),bool);labels,_=island_labels(obj)
-    for triangle_index,corners in enumerate(t):
-        q=corners*size
-        low=np.maximum(0,np.floor(q.min(axis=0)-.5).astype(int));high=np.minimum(size-1,np.ceil(q.max(axis=0)-.5).astype(int))
-        if np.any(high<low):continue
-        yy,xx=np.mgrid[low[1]:high[1]+1,low[0]:high[0]+1];pts=np.stack((xx+.5,yy+.5),axis=-1)
-        a,b,c=q;v0=b-a;v1=c-a;v2=pts-a;den=v0[0]*v1[1]-v0[1]*v1[0]
-        if abs(den)<1e-14:continue
-        u=(v2[...,0]*v1[1]-v2[...,1]*v1[0])/den
-        v=(v0[0]*v2[...,1]-v0[1]*v2[...,0])/den
-        inside=(u>1e-7)&(v>1e-7)&(u+v<1-1e-7)
-        area=np.s_[low[1]:high[1]+1,low[0]:high[0]+1];owner=owners[area];label=int(labels[triangle_index])+1
-        intra[area]|=inside&(owner==label);inter[area]|=inside&(owner!=0)&(owner!=label)
-        owner[inside&(owner==0)]=label
-        counts[area]+=inside.astype(np.uint16)
-    used=int(np.count_nonzero(counts));overlap=int(np.count_nonzero(counts>1))
+    labels,_=island_labels(obj)
+    used,overlap,intra,inter=raster_counts(t,labels,size)
     require(used>0,"UV_NO_RASTER_COVERAGE")
     fraction=overlap/used
     border=float(min(uv.min(),1-uv.max())*resolution)
     report={"finite":True,"nonzero_triangle_area":True,"within_unit_atlas":True,"raster_resolution":size,
             "raster_covered_pixels":used,"raster_overlap_pixels":overlap,"raster_overlap_fraction":fraction,
-            "raster_intrachart_overlap_pixels":int(np.count_nonzero(intra)),"raster_interchart_overlap_pixels":int(np.count_nonzero(inter)),
+            "raster_intrachart_overlap_pixels":intra,"raster_interchart_overlap_pixels":inter,
             "uv_triangle_area_sum":float(cross.sum()*.5),"raster_coverage_fraction":used/(size*size),
             "precision":"pixel-center raster estimate, not exact intersection proof",
             "packing_margin_pixels":padding*2,"bake_dilation_pixels":padding,"border_margin_pixels":border,

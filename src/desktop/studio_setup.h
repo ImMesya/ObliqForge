@@ -1,6 +1,7 @@
 #pragma once
 #include <QFutureWatcher>
 #include <QUrl>
+#include <QVariantMap>
 #include <atomic>
 
 class StudioSetup final : public QObject {
@@ -13,6 +14,8 @@ class StudioSetup final : public QObject {
     Q_PROPERTY(QString phase READ phase NOTIFY changed)
     Q_PROPERTY(double progress READ progress NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(bool searching READ searching NOTIFY discoveryChanged)
+    Q_PROPERTY(QVariantMap foundTools READ foundTools NOTIFY discoveryChanged)
 public:
     StudioSetup(QString runtime, bool interactive);
     ~StudioSetup() override;
@@ -24,6 +27,10 @@ public:
     QString phase() const { return phase_; }
     double progress() const { return progress_; }
     QString error() const { return error_; }
+    bool searching() const { return searching_; }
+    QVariantMap foundTools() const { return foundTools_; }
+    Q_INVOKABLE void findTools();
+    static QVariantMap findLocalTools(const QStringList &directories);
     void setConfigPath(const QString &path);
     void reportError(const QString &message);
     Q_INVOKABLE void installBlender();
@@ -36,6 +43,7 @@ public:
 signals:
     void changed();
     void availabilityChanged();
+    void discoveryChanged();
     void workerStartRequested();
     void openWorkspaceRequested(const QString &runtime);
     void installed();
@@ -45,6 +53,8 @@ private:
     QString runtime_, configPath_, phase_ = "idle", error_;
     bool firstRun_, busy_ = false;
     bool locating_ = false;
+    bool searching_ = false;
+    QVariantMap foundTools_;
     double progress_ = -1;
     std::atomic_bool cancel_{false};
     QFutureWatcher<QString> watcher_;

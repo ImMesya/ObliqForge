@@ -30,6 +30,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             readOnly: true
             selectByMouse: true
+            placeholderText: qsTr("Choose installed Blender…")
             text: controller.blenderLocation.path || ""
             ToolTip.visible: path.hovered && !!text
             ToolTip.text: text
@@ -48,6 +49,8 @@ ColumnLayout {
         font.pointSize: 9.5
         text: {
             const location = controller.blenderLocation
+            if (!location.path)
+                return qsTr("Choose Blender to optimize meshes, create UVs and bake textures.")
             if (!location.expected_version)
                 return qsTr("Build not reported")
             const executable = location.executable_verified ? qsTr("Executable verified") : qsTr("Executable unavailable")

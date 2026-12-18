@@ -128,6 +128,9 @@ Rectangle {
                 spacing: 1
                 delegate: Rectangle {
                     required property var modelData
+                    readonly property bool rejectedCandidate: modelData.state === "failed" && !!modelData.parent_job_id
+                        && controller.jobs.some(job => job.job_id === modelData.parent_job_id
+                            && job.type === "optimize_game_asset" && job.state === "succeeded")
                     width: ListView.view.width
                     height: Math.max(55, taskRow.implicitHeight + 12)
                     color: modelData.job_id === controller.selectedJob ? Studio.selection : Studio.panel
@@ -150,7 +153,8 @@ Rectangle {
                                 font.weight: Font.DemiBold
                                 readonly property string stage: modelData.stage || modelData.progress?.stage || ""
                                 readonly property string state: controller.cancellingJob === modelData.job_id ? qsTr("Cancelling…") : Studio.jobState(modelData)
-                                text: Studio.jobName(modelData) + " · " + state + (stage && stage !== modelData.state ? " · " + stage : "")
+                                text: Studio.jobName(modelData) + " · " + state
+                                    + (rejectedCandidate ? " · " + qsTr("Another attempt succeeded") : stage && stage !== modelData.state ? " · " + stage : "")
                             }
                             Label {
                                 objectName: "jobDetail-" + modelData.job_id
@@ -159,7 +163,13 @@ Rectangle {
                                 font.pointSize: Studio.secondaryPt
                                 textFormat: Text.PlainText
                                 color: modelData.error ? Studio.error : Studio.secondary
-                                text: modelData.type === "import" && modelData.state === "succeeded" && modelData.result?.imported !== undefined ? qsTr("%1 added · %2 already in project").arg(modelData.result.imported).arg(modelData.result.duplicates) : (modelData.error || panel.elapsed(modelData))
+                                text: {
+                                    if (modelData.error_code === "GPU_UNAVAILABLE")
+                                        return qsTr("No compatible GPU found. Choose Auto or CPU only in Optimization settings.")
+                                    if (modelData.type === "import" && modelData.state === "succeeded" && modelData.result?.imported !== undefined)
+                                        return qsTr("%1 added · %2 already in project").arg(modelData.result.imported).arg(modelData.result.duplicates);
+                                    return modelData.error || panel.elapsed(modelData);
+                                }
                                 visible: !!text
                             }
                             ProgressBar {
@@ -215,6 +225,9 @@ Rectangle {
                     objectName: "artifactRowDelegate"
                     required property var modelData
                     readonly property string artifactId: modelData.artifact_id
+                    readonly property var workflow: modelData.kind === "asset_export" ? Studio.artifactJob(controller.jobs, artifactId) : null
+                    readonly property string sourceName: modelData.source_name || (workflow?.type === "optimize_game_asset"
+                        ? controller.artifacts.find(entry => entry.artifact_id === workflow.params.source_artifact_id)?.source_name || "" : "")
                     width: ListView.view.width
                     height: Math.max(72, artifactRow.implicitHeight + 16)
                     color: artifactId === controller.selectedArtifactId ? Studio.selection : Studio.app
@@ -230,7 +243,8 @@ Rectangle {
                                 wrapMode: Text.Wrap
                                 textFormat: Text.PlainText
                                 font.weight: Font.DemiBold
-                                text: Studio.artifactName(modelData.kind) + (modelData.mesh_profile ? " · " + Studio.profile(modelData.mesh_profile) : "") + (modelData.actual_triangles ? " · " + qsTr("%1 triangles").arg(modelData.actual_triangles) : "")
+                                text: Studio.assetTitle(modelData.kind, modelData.mesh_profile || workflow?.result?.mesh_profile, sourceName)
+                                    + (modelData.actual_triangles ? " · " + qsTr("%1 triangles").arg(Studio.count(modelData.actual_triangles)) : "")
                             }
                             Label {
                                 Layout.fillWidth: true

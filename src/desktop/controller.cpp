@@ -131,6 +131,10 @@ void Controller::acceptCapabilities(const QJsonObject &capabilities){
     processingAvailable_=capabilities.contains("processing");
     const auto methods=capabilities["methods"].toArray();
     gameOptimizationSupported_=methods.contains("import_mesh")&&methods.contains("optimize_game_asset");
+    const auto policies=capabilities.contains("bake_device_policies")?capabilities.value("bake_device_policies").toArray()
+        :capabilities.value("processing").toObject().value("device_policies").toArray();
+    cyclesHipSupported_=policies.contains("hip_required")&&policies.contains("cuda_required");
+    optimizerHistorySupported_=capabilities["optimizer_history"].toBool();
     const auto exportProfiles=arrayResult(capabilities.value("export_profiles").toObject(),"profiles");
     if(exportProfiles_!=exportProfiles){exportProfiles_=exportProfiles;invalidateExportPlan();emit exportProfilesChanged();}
     maskTransferRoot_=capabilities.value("photo_masks").toObject().value("transfer_root").toString();
@@ -221,8 +225,14 @@ void Controller::refresh(){
         }
         const auto revision=completed.join('/');
         if(revision!=importRevision_){importRevision_=revision;emit importedPhotosChanged();}});
-    call("list_artifacts",{{"project_id",project}},[this,project](QJsonObject r){
-        if(project!=projectId_)return;artifacts_.clear();for(const auto &value:r.value("artifacts").toArray())if(value.toObject().value("kind")!="photo_mask_set")artifacts_.append(value.toObject().toVariantMap());
+    QJsonObject listParams{{"project_id",project}};
+    if(optimizerHistorySupported_)listParams["include_imports"]=true;
+    call("list_artifacts",listParams,[this,project](QJsonObject r){
+        if(project!=projectId_)return;
+        artifacts_.clear();
+        for(const auto &value:r.value("artifacts").toArray())
+            if(value.toObject().value("kind")!="photo_mask_set")artifacts_.append(value.toObject().toVariantMap());
+        artifacts_.append(arrayResult(r,"older_imports"));
         for(const auto &value:artifacts_){const auto record=value.toMap();if(record.value("artifact_id").toString()!=selectedArtifactId())continue;
             const bool wasBlocked=selectedArtifact_.value("effective_usability").metaType()==QMetaType::fromType<bool>()&&!selectedArtifact_.value("effective_usability").toBool();
             if(record.contains("integrity"))selectedArtifact_["integrity"]=record["integrity"];
@@ -270,24 +280,34 @@ void Controller::importMesh(const QString &path) {
     auto watcher=new QFutureWatcher<QPair<QString,QString>>(this);
     connect(watcher,&QFutureWatcherBase::finished,this,[this,watcher,project] {
         const auto [prepared,error]=watcher->result();
-        copyingMesh_=false;watcher->deleteLater();emit changed();
+        copyingMesh_=false;watcher->deleteLater();
         if(!error.isEmpty()){setError(error);return;}
-        if(!connected_||project!=projectId_)return;
+        if(!connected_||project!=projectId_){
+            setError(QT_TRANSLATE_NOOP("Studio", "Model import stopped. Reconnect and choose the file in the intended project."));
+            return;
+        }
         call("import_mesh",{{"project_id",project},{"path",prepared},{"idempotency_key",key()}},
-            [this,project](QJsonObject result){if(project==projectId_)acceptOperation(result["job_id"].toString());});
+            [this,project](QJsonObject result){
+                if(project!=projectId_)return;
+                const auto job=result["job_id"].toString();
+                emit meshImportAccepted(project,job);
+                acceptOperation(job);
+            });
+        emit changed();
     });
     watcher->setFuture(QtConcurrent::run([path=localPath(path),folders=workspaceFolders_]() -> QPair<QString,QString> {
         try {return {prepareMeshSelection(path,folders),{}};}
         catch(const std::exception &e) {return {{},QString::fromUtf8(e.what())};}
     }));
 }
-void Controller::optimizeGameAsset(const QString &source,const QString &profile,int textureSize,int triangleLimit) {
+void Controller::optimizeGameAsset(const QString &source,const QString &profile,int textureSize,int triangleLimit,const QString &bakeDevice) {
     if(!gameOptimizationAvailable()||projectId_.isEmpty()||source.isEmpty()||submittingOperation())return;
     const auto project=projectId_;
-    QJsonObject params{{"project_id",project},{"source_artifact_id",source},{"mesh_profile",profile},{"idempotency_key",key()}};
+    QJsonObject params{{"project_id",project},{"source_artifact_id",source},{"mesh_profile",profile},{"bake_device",bakeDevice},{"idempotency_key",key()}};
     if(textureSize)params["texture_size"]=textureSize;
     if(triangleLimit)params["triangle_limit"]=triangleLimit;
     call("optimize_game_asset",params,[this,project](QJsonObject result){if(project==projectId_)acceptOperation(result["job_id"].toString());});
+    emit changed();
 }
 bool Controller::hasReferenceViews(const QVariantList &photos) const {
     QStringList names;

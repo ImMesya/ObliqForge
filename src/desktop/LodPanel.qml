@@ -154,7 +154,13 @@ ColumnLayout {
         TextField { id:guard3; objectName:"lodPackingGuard3"; placeholderText:qsTr("Inherit %1").arg(guard.text); validator:IntValidator { bottom:0; top:16 } Layout.fillWidth:true }
     }
     Label { visible:panel.clearanceProfile(uvProfile.currentText)||panel.clearanceProfile(panel.resolvedProfile(0))||panel.clearanceProfile(panel.resolvedProfile(1))||panel.clearanceProfile(panel.resolvedProfile(2)); text:qsTr("Clearance profile: guard changes packing, not the acceptance threshold or baked dilation. Required10 px means a measured inter-island gap of at least19.95 px. Dilation must be0..required; guard0..16. Actual UV checks decide publication."); Layout.fillWidth:true; wrapMode:Text.Wrap; font.pixelSize:11; color:Studio.secondary }
-    StudioCombo { id:device; objectName:"lodBakeDevice"; model:["gpu_required","cpu_only"]; optionLabel: index => index === 0 ? qsTr("GPU required") : qsTr("CPU only"); Layout.fillWidth:true }
+    StudioCombo {
+        id: device
+        objectName: "lodBakeDevice"
+        model: controller.cyclesHipSupported ? ["gpu_required","cpu_only","cuda_required","hip_required"] : ["gpu_required","cpu_only"]
+        optionLabel: index => Studio.bakeDeviceLabel(model[index])
+        Layout.fillWidth: true
+    }
     RowLayout { Label { text:qsTr("Bake samples") } TextField { id:samples; objectName:"lodSamples"; text:"32"; validator:IntValidator { bottom:1; top:512 } Layout.fillWidth:true } }
     Label { text:qsTr("Smooth shading; preserve marked hard boundaries. Color + normal + AO. No automatic CPU fallback. Scale remains unknown."); Layout.fillWidth:true; wrapMode:Text.Wrap; font.pixelSize:11; color:Studio.secondary }
     RowLayout {

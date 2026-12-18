@@ -7,7 +7,7 @@ Studio opens new projects in **Optimize**. Import a static FBX or GLB, choose a 
 | Feature | Where in Studio | Handler and contract |
 | --- | --- | --- |
 | Create or open a project | Welcome screen, File menu, project menu | `Controller::createNamedProject`, `createProject`, `openProject` |
-| Import a static model and build a game asset | Optimize → Import 3D model → Optimize and bake | `import_mesh`, `optimize_game_asset`. Choose a preset, with optional triangle and map limits. |
+| Import a static model and build a game asset | Optimize → Import 3D model → Optimize and bake | `import_mesh`, `optimize_game_asset`. Choose a preset. Optimization settings provides triangle limits, map sizes and a choice of bake device. |
 | Compare the optimizer input and result | Optimize → Compare to source / Back to optimized | Studio holds the current camera and display mode across the two verified artifacts. |
 | View the model and source photos | Model → Textured, Wireframe, Fit, or projection controls. Photo → Fit or 100% | `Viewer`, `LodView`, and files from `PhotoWorkspace`. The grid and axes follow the camera. The 100% view uses the selected photo's pixel dimensions. |
 | Clean up or simplify a mesh, create editable quads, lay out UVs, or bake maps | Prepare → Select an operation | `ProcessingPanel`, `Controller::processArtifact` |
@@ -26,14 +26,18 @@ The **Photos** tab opens the source-photo sidebar and the separate [reconstructi
 
 ## Blender
 
-Use **Settings → Tools → Browse** to select an installed Blender. On Windows x64 the setup guide also offers the Blender 5.2.3 LTS ZIP. The table records the Windows x64 builds tested with ObliqForge.
+**Getting started** and **Settings → Tools** check local installation folders, Steam libraries, the workspace tools folder and directories on the process search path. Discovery does not run programs. Check the path before choosing **Use this Blender** or **Browse**. Selecting an unknown build can start it to read its version.
+
+On Windows x64, use **Download Blender or import ZIP** to download the pinned Blender 5.2.3 LTS archive or select the same ZIP offline. The guide verifies its size and SHA-256 and installs it inside the workspace. On other platforms, open the download page, install Blender, then choose the executable. The table records the Windows x64 builds tested with ObliqForge.
 
 | Blender | Distribution and build | Verified |
 | --- | --- | --- |
 | 5.2.3 LTS | blender.org, `e13b728c6880` | Game optimization, map baking, Studio comparison, and static FBX round-trip |
 | 5.3.1 | Steam, `6dba84d904e6` | Studio selection, reference-view API and image dependencies, static FBX export, import and portable ZIP for Buddha LOD0–LOD3 |
 
-You can select other versions. Compatibility outside the table is unverified. After an in-place Steam update, new jobs use the current Blender at the saved path. Queued jobs, retries, and scan-processing profiles retain their original tool bindings.
+You can select other versions. Compatibility outside the table is unverified. If an in-place update replaces Blender with an unknown build, confirm it again in Tools. Queued jobs, retries and scan-processing profiles retain their original tool bindings.
+
+**Settings → Processing** describes Cycles baking and reports the last completed optimizer bake in the current project. Choose the device under **Optimize → Optimization settings**. Auto tries NVIDIA CUDA, AMD HIP and then CPU. A required GPU cannot silently fall back to CPU. Photo profiles have their own hardware requirements. Finding a COLMAP or OpenMVS executable does not qualify a reconstruction profile. Only Blender is required to optimize an FBX or GLB.
 
 ## Interface language
 

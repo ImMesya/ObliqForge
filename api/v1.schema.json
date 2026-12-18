@@ -2041,6 +2041,9 @@
     "mcp_list_artifacts_params": {
       "type": "object",
       "properties": {
+        "include_imports": {
+          "type": "boolean"
+        },
         "project_id": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -2059,6 +2062,9 @@
     "list_artifacts_params": {
       "type": "object",
       "properties": {
+        "include_imports": {
+          "type": "boolean"
+        },
         "project_id": {
           "type": "string",
           "minLength": 1,
@@ -2757,6 +2763,12 @@
     "artifact_record": {
       "type": "object",
       "properties": {
+        "source_name": {
+          "type": "string"
+        },
+        "uv_artifact_id": {
+          "$ref": "#/$defs/artifact_record/properties/artifact_id"
+        },
         "artifact_id": {
           "type": "string",
           "minLength": 1,
@@ -2896,6 +2908,40 @@
         "state",
         "integrity"
       ],
+      "additionalProperties": false
+    },
+    "imported_mesh_manifest": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "const": 1 },
+        "kind": { "const": "master" },
+        "method": { "const": "external_mesh" },
+        "artifact_id": { "$ref": "#/$defs/artifact_record/properties/artifact_id" },
+        "job_id": { "$ref": "#/$defs/master_manifest/properties/job_id" },
+        "created_utc": { "$ref": "#/$defs/master_manifest/properties/created_utc" },
+        "units": { "const": "unknown" },
+        "coordinate_system": { "type": "string" },
+        "quality_status": { "const": "unverified" },
+        "imported_mesh": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "format": { "enum": ["fbx", "glb"] },
+            "sha256": { "$ref": "#/$defs/artifact_record/properties/manifest_sha256" }
+          },
+          "required": ["name", "format", "sha256"],
+          "additionalProperties": false
+        },
+        "display": { "type": "object", "required": ["obj"] },
+        "processing": { "type": "object", "required": ["statistics"] },
+        "validation": { "$ref": "#/$defs/master_manifest/properties/validation" },
+        "blender_sha256": { "$ref": "#/$defs/artifact_record/properties/manifest_sha256" },
+        "script_sha256": { "$ref": "#/$defs/master_manifest/properties/files" },
+        "files": { "$ref": "#/$defs/master_manifest/properties/files" }
+      },
+      "required": ["schema_version", "kind", "method", "artifact_id", "job_id", "created_utc", "units",
+        "coordinate_system", "quality_status", "imported_mesh", "display", "processing", "validation",
+        "blender_sha256", "script_sha256", "files"],
       "additionalProperties": false
     },
     "master_manifest": {
@@ -3083,6 +3129,23 @@
     "get_capabilities_result": {
       "type": "object",
       "properties": {
+        "optimizer_history": {
+          "type": "boolean"
+        },
+        "bake_device_policies": {
+          "description": "Policies supported by the bundled optimizer. Does not indicate hardware availability.",
+          "type": "array",
+          "items": {
+            "enum": ["cpu_only", "gpu_required", "gpu_preferred", "cuda_required", "hip_required"]
+          },
+          "uniqueItems": true
+        },
+        "partial_reference_views": {
+          "type": "boolean"
+        },
+        "reference_calibration": {
+          "type": "boolean"
+        },
         "blender_location_config": {
           "type": "string"
         },
@@ -4032,6 +4095,13 @@
     "list_artifacts_result": {
       "type": "object",
       "properties": {
+        "older_imports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/artifact_record"
+          },
+          "maxItems": 100
+        },
         "api_version": {
           "type": "integer",
           "const": 1
@@ -5955,7 +6025,9 @@
               "enum": [
                 "cpu_only",
                 "gpu_required",
-                "gpu_preferred"
+                "gpu_preferred",
+                "cuda_required",
+                "hip_required"
               ]
             },
             "allow_cpu_fallback": {
@@ -6070,7 +6142,9 @@
               "enum": [
                 "cpu_only",
                 "gpu_required",
-                "gpu_preferred"
+                "gpu_preferred",
+                "cuda_required",
+                "hip_required"
               ],
               "default": "gpu_required"
             },
@@ -6605,7 +6679,7 @@
               "type": "object",
               "properties": {
                 "native_wire": {
-                  "$ref": "#/$defs/native_wire"
+                  "anyOf": [{ "$ref": "#/$defs/native_wire" }, { "type": "null" }]
                 }
               }
             }
@@ -6615,7 +6689,7 @@
           "type": "object",
           "properties": {
             "native_wire": {
-              "$ref": "#/$defs/native_wire"
+              "anyOf": [{ "$ref": "#/$defs/native_wire" }, { "type": "null" }]
             }
           }
         },
@@ -7512,7 +7586,9 @@
                   "enum": [
                     "cpu_only",
                     "gpu_required",
-                    "gpu_preferred"
+                    "gpu_preferred",
+                    "cuda_required",
+                    "hip_required"
                   ]
                 },
                 "allow_cpu_fallback": {
@@ -7903,7 +7979,9 @@
                   "enum": [
                     "cpu_only",
                     "gpu_required",
-                    "gpu_preferred"
+                    "gpu_preferred",
+                    "cuda_required",
+                    "hip_required"
                   ]
                 },
                 "allow_cpu_fallback": {
@@ -9865,6 +9943,9 @@
               "$ref": "#/$defs/master_manifest"
             },
             {
+              "$ref": "#/$defs/imported_mesh_manifest"
+            },
+            {
               "$ref": "#/$defs/processing_manifest"
             },
             {
@@ -11352,9 +11433,11 @@
         },
         "bake_device": {
           "enum": [
-            "gpu_preferred",
+            "cpu_only",
             "gpu_required",
-            "cpu_only"
+            "gpu_preferred",
+            "cuda_required",
+            "hip_required"
           ]
         }
       },
@@ -11407,9 +11490,11 @@
         },
         "bake_device": {
           "enum": [
-            "gpu_preferred",
+            "cpu_only",
             "gpu_required",
-            "cpu_only"
+            "gpu_preferred",
+            "cuda_required",
+            "hip_required"
           ]
         },
         "api_version": {

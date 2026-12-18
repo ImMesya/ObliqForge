@@ -69,7 +69,7 @@ void textFile(const QString &path,const QByteArray &bytes) {
 QJsonObject prefixFbxDisplay(QJsonObject display,const QString &prefix) {
     for(const QString name:{"obj","tangents"})if(display.value(name).isString())display[name]=prefix+display.value(name).toString();
     auto wire=display.value("native_wire").toObject();if(wire.value("path").isString()){wire["path"]=prefix+wire.value("path").toString();display["native_wire"]=wire;}
-    auto rewrite=[&](QJsonObject material){for(const QString name:{"color","normal","ao"})if(material.value(name).isString())material[name]=prefix+material.value(name).toString();return material;};
+    auto rewrite=[&](QJsonObject material){for(const QString name:{"color","normal","ao","orm"})if(material.value(name).isString())material[name]=prefix+material.value(name).toString();return material;};
     if(display.value("material").isObject())display["material"]=rewrite(display.value("material").toObject());
     if(display.value("materials").isArray()){QJsonArray all;for(const auto &v:display.value("materials").toArray())all.append(rewrite(v.toObject()));display["materials"]=all;}
     return display;

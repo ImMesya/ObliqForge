@@ -14,6 +14,80 @@ namespace {
 using Progress = std::function<void(const QString &, double)>;
 using namespace PortableBlender;
 
+bool localDirectory(const QString &path) {
+    if (path.isEmpty() || !QDir::isAbsolutePath(path) || path.startsWith("//") || path.startsWith(':')) return false;
+#ifdef Q_OS_WIN
+    if (path.size() < 3 || path.mid(1, 2) != ":/") return false;
+    const auto root = QDir::toNativeSeparators(path.left(3)).toStdWString();
+    const auto type = GetDriveTypeW(root.c_str());
+    if (type != DRIVE_FIXED && type != DRIVE_REMOVABLE) return false;
+#endif
+    return QFileInfo(path).isDir();
+}
+
+// Inspect known local layouts only. Never start a candidate or rely on the
+// working directory, registry command strings or an executable shell lookup.
+QStringList searchDirectories(const QString &runtime) {
+    QStringList paths;
+    auto package = [&](const QString &base) {
+        if (!localDirectory(base)) return;
+        for (const QString name : {"", "/bin", "/colmap", "/colmap/bin", "/openMVS", "/openMVS/bin"})
+            paths.append(base + name);
+    };
+    auto versioned = [&](const QString &base, const QString &pattern) {
+        if (!localDirectory(base)) return;
+        const QDir dir(base);
+        const auto names = dir.entryList({pattern}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name | QDir::Reversed);
+        for (const auto &name : names.mid(0, 24)) paths.append(dir.filePath(name));
+    };
+    auto steam = [&](const QString &base) {
+        if (!localDirectory(base)) return;
+        paths.append(base + "/steamapps/common/Blender");
+        QFile libraries(base + "/steamapps/libraryfolders.vdf");
+        if (!libraries.open(QIODevice::ReadOnly) || libraries.size() > 256 * 1024) return;
+        const QRegularExpression entry(QStringLiteral(R"vdf(^\s*"path"\s+"([^"]+)")vdf"), QRegularExpression::MultilineOption);
+        auto matches = entry.globalMatch(QString::fromUtf8(libraries.readAll()));
+        for (int n=0; n<32 && matches.hasNext(); ++n) {
+            const auto library = QDir::fromNativeSeparators(matches.next().captured(1).replace("\\\\","\\"));
+            if (localDirectory(library)) paths.append(library + "/steamapps/common/Blender");
+        }
+    };
+    package(runtime + "/tools");
+    package(QCoreApplication::applicationDirPath() + "/native-cpu");
+#ifdef Q_OS_WIN
+    paths.append(runtime + "/tools/" + PortableBlender::folder);
+    for (const QString name : {"ProgramW6432", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"}) {
+        auto base = QDir::fromNativeSeparators(qEnvironmentVariable(name.toLatin1().constData()));
+        if (!localDirectory(base)) continue;
+        if (name == "LOCALAPPDATA") base += "/Programs";
+        versioned(base + "/Blender Foundation", "Blender *");
+        package(base + "/COLMAP");
+        package(base + "/OpenMVS");
+        steam(base + "/Steam");
+    }
+    wchar_t steamPath[4096]{};
+    DWORD length = sizeof(steamPath);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath",
+                     RRF_RT_REG_SZ, nullptr, steamPath, &length) == ERROR_SUCCESS)
+        steam(QDir::fromNativeSeparators(QString::fromWCharArray(steamPath)));
+#else
+    paths << "/usr/bin" << "/usr/local/bin" << QDir::homePath()+"/.local/bin";
+    versioned("/opt", "blender*");
+    versioned(QDir::homePath(), "blender-*");
+    package("/opt/colmap");
+    package("/opt/openMVS");
+    steam(QDir::homePath()+"/.local/share/Steam");
+    steam(QDir::homePath()+"/.steam/steam");
+#endif
+    const auto environment = qEnvironmentVariable("PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts);
+    for (auto path : environment.mid(0, 256)) {
+        if (path.size() > 1 && path.startsWith('"') && path.endsWith('"')) path = path.mid(1, path.size()-2);
+        paths.append(QDir::fromNativeSeparators(path));
+    }
+    paths.removeDuplicates();
+    return paths;
+}
+
 void cancelled(const std::atomic_bool &cancel) {
     check(!cancel.load(), "Setup was cancelled.");
 }
@@ -146,6 +220,11 @@ void prepareBlender(const QString &runtime, const QString &configPath, const QSt
         check(QDir().rename(extracted, destination), "Could not move verified Blender into the workspace tools folder.");
     }
     cancelled(cancel);
+    // An existing tools folder may have changed since the last installation.
+    // Recheck the pin before the general selection path could probe a version.
+    check(!QFileInfo(destination).isSymLink() && !QFileInfo(destination).isJunction()
+          && !QFileInfo(executable).isSymLink() && QFileInfo(executable).isFile()
+          && sha256(executable) == executableSha256, "The workspace Blender executable failed verification. Choose a trusted installation.");
     // The same selection validation is used for imported, downloaded and user-installed Blender.
     saveBlenderSelection(config, runtime, executable);
 }
@@ -181,6 +260,50 @@ bool StudioSetup::downloadAvailable() const {
 void StudioSetup::setConfigPath(const QString &path) {
     configPath_ = path;
     emit availabilityChanged();
+}
+QVariantMap StudioSetup::findLocalTools(const QStringList &directories) {
+    QVariantMap result;
+    QSet<QString> seen;
+    for (const auto &path : directories) {
+        if (!localDirectory(path)) continue;
+        const QDir dir(path);
+        for (const QString name : {"blender","colmap","InterfaceCOLMAP","DensifyPointCloud","ReconstructMesh","TextureMesh"}) {
+#ifdef Q_OS_WIN
+            const QFileInfo file(dir.filePath(name + ".exe"));
+#else
+            const QFileInfo file(dir.filePath(name));
+#endif
+            if (!file.isFile() || !file.isExecutable() || file.size() <= 0) continue;
+            const auto fullPath = file.canonicalFilePath();
+            if (fullPath.isEmpty() || !localDirectory(QFileInfo(fullPath).absolutePath())) continue;
+#ifdef Q_OS_WIN
+            const auto key = name + "/" + fullPath.toCaseFolded();
+#else
+            const auto key = name + "/" + fullPath;
+#endif
+            if (seen.contains(key)) continue;
+            seen.insert(key);
+            auto paths = result.value(name).toStringList();
+            paths.append(file.absoluteFilePath());
+            result.insert(name,paths);
+        }
+    }
+    return result;
+}
+void StudioSetup::findTools() {
+    if (searching_ || runtime_.isEmpty()) return;
+    searching_ = true;
+    emit discoveryChanged();
+    auto *lookup = new QFutureWatcher<QVariantMap>(this);
+    connect(lookup, &QFutureWatcher<QVariantMap>::finished, this, [this, lookup] {
+        foundTools_ = lookup->result();
+        lookup->deleteLater();
+        searching_ = false;
+        emit discoveryChanged();
+    });
+    lookup->setFuture(QtConcurrent::run([runtime=runtime_] {
+        return StudioSetup::findLocalTools(searchDirectories(runtime));
+    }));
 }
 void StudioSetup::reportError(const QString &message) {
     error_ = message;

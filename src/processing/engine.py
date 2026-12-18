@@ -38,25 +38,58 @@ def quality_warnings(before,after):
     if after["inconsistent_oriented_shared_edges"]>before["inconsistent_oriented_shared_edges"]:warnings.append("Oriented shared-edge inconsistency increased.")
     return warnings
 
-def optimize(obj,budget,criteria,protected_vertices=None):
+def optimize(obj,budget,criteria,protected_vertices=None,*,game_guard=False,game_detail_baseline=False,
+             game_adaptive=False):
     before=stats(obj);budget=int(budget);require(budget>0,"INVALID_TRIANGLE_BUDGET")
     if before["triangles"]<=budget:
         return {"requested_triangles":budget,"actual_triangles":before["triangles"],"before":before,"after":before,
                 "algorithm":"Blender Decimate collapse; skipped because source below budget","reduction":0,"attempts":[],"budget_reachable":False,
                 "warnings":["Source is already below requested budget; no subdivision applied."]}
     source=copy_object(obj,"comparison_high")
+    try:
+        def collapse(target,locked):
+            return _collapse(source,target,before,budget,criteria,locked,game_guard)
+        result=collapse(obj,protected_vertices)
+        if game_guard and not protected_vertices and not game_detail_baseline and 500<=budget<=25000 and budget*5<=before["triangles"]:
+            from game_details import refine
+            result,report=refine(source,obj,result,budget,criteria,collapse)
+            result["detail_preservation"]=report
+            # Feature anchors and a retry for invalid tangents are separate policies.
+            result.pop("tangent_guard",None)
+        if game_guard and game_adaptive and 500 <= budget <= 25000 and budget*5 <= before["triangles"]:
+            from game_adaptive import redistribute
+            redistribute(source,obj,result,criteria,protected_vertices)
+        return result
+    finally:
+        bpy.data.objects.remove(source,do_unlink=True)
+
+def _collapse(source,obj,before,budget,criteria,protected_vertices,game_guard):
     ratio=min(1,budget/before["triangles"]);attempts=[]
     # One collapse attempt preserves independent source provenance; no cumulative reduction chain.
     active(obj);modifier=obj.modifiers.new("Triangle_budget","DECIMATE");modifier.decimate_type="COLLAPSE";modifier.ratio=ratio
     modifier.use_collapse_triangulate=True;modifier.use_symmetry=False
     if protected_vertices:
-        group=obj.vertex_groups.new(name="LOD_protected_boundary")
+        require(all(0<=i<len(obj.data.vertices) for i in protected_vertices),"INVALID_PROTECTED_VERTEX")
+        group=obj.vertex_groups.new(name="Game_tangent_guard" if game_guard else "LOD_protected_boundary")
         movable=sorted(set(range(len(obj.data.vertices)))-set(protected_vertices))
         if movable:group.add(movable,1.0,'REPLACE')
         group.add(sorted(protected_vertices),0.0,'REPLACE')
-        modifier.vertex_group=group.name;modifier.invert_vertex_group=False;modifier.vertex_group_factor=1.0
+        group_name=group.name
+        modifier.vertex_group=group_name;modifier.invert_vertex_group=False;modifier.vertex_group_factor=1.0
     started=time.monotonic();bpy.ops.object.modifier_apply(modifier=modifier.name);triangulate(obj)
-    after=stats(obj);attempts.append({"ratio":ratio,"triangles":after["triangles"],"wall_seconds":time.monotonic()-started})
+    after=stats(obj)
+    if game_guard and after["nonmanifold_edges"]:
+        from game_slivers import remove_collapsed_flaps
+        flaps = remove_collapsed_flaps(obj)
+        if flaps:
+            prior = after
+            after = stats(obj)
+            require(after["boundary_edges"] == prior["boundary_edges"] and
+                    after["nonmanifold_edges"] == prior["nonmanifold_edges"] - flaps,
+                    "INVALID_FLAP_TOPOLOGY")
+            attempts.append({"operation": "remove_collapsed_flaps", "pairs": flaps,
+                             "before": prior["triangles"], "after": after["triangles"]})
+    attempts.append({"ratio":ratio,"triangles":after["triangles"],"wall_seconds":time.monotonic()-started})
     require(after["degenerate_triangles"]==0,"DECIMATE_DEGENERATE")
     comparison=compare(source,obj,criteria)
     budget_ok=abs(after["triangles"]-budget)<=max(2,budget*criteria["triangle_budget_relative_tolerance"])
@@ -67,7 +100,15 @@ def optimize(obj,budget,criteria,protected_vertices=None):
             "algorithm":"Blender Decimate COLLAPSE, triangulated, no symmetry, one bounded ratio attempt",
             "reduction":1-after["triangles"]/before["triangles"],"attempts":attempts,"budget_reachable":budget_ok,
             "surface_error":comparison,"warnings":warnings,"quality_status":"passed" if budget_ok and comparison["passed"] and not warnings else "quality_limited"}
-    bpy.data.objects.remove(source,do_unlink=True)
+    if game_guard:
+        from game_slivers import tangent_risk
+        result["tangent_risk"]=tangent_risk(source,obj)
+        if protected_vertices:
+            result["tangent_guard"]={"weighted_source_vertices":len(protected_vertices),
+                "scope":"Independent collapse from prepared mesh with local zero-weight vertex group"}
+            # Applying a modifier replaces the mesh and invalidates RNA handles.
+            remaining=obj.vertex_groups.get(group_name)
+            if remaining is not None:obj.vertex_groups.remove(remaining)
     return result
 
 def analysis_preview(obj,recipe):
@@ -91,14 +132,20 @@ def analysis_preview(obj,recipe):
                 "preview":"Original triangles colored by centroid for visibility only; numerical after stats and applied recipe use exact clipping.",
                 "removed_triangle_centroid_count":int(np.count_nonzero(~selected)),"component_inventory":inventory}
 
-def export_bundle(obj,out,parameters):
+def export_bundle(obj,out,parameters,*,verify_game_basis=False):
     require(parameters.get("allow_unknown_scale") is True,"UNKNOWN_PHYSICAL_SCALE: explicit allow_unknown_scale required")
     scale=float(parameters.get("scale",1));require(math.isfinite(scale) and scale>0,"INVALID_EXPORT_SCALE")
     xyz,tri,_,_=arrays(obj)
     obj.data.vertices.foreach_set("co",(xyz*scale).ravel());obj.data.update()
     roughness=float(parameters.get("roughness",.8));metallic=float(parameters.get("metallic",0))
-    final_material(obj,out,roughness,metallic);active(obj)
+    # Let the native exporter write the original color, normal and AO PNGs.
+    # The game ORM is attached separately to preserve all four image hashes.
+    orm=(Path(out)/"orm.png").is_file()
+    final_material(obj,out,roughness,metallic,use_orm=False);active(obj)
     fmt=parameters.get("format","both");require(fmt in ("glb","obj","both"),"INVALID_EXPORT_FORMAT")
+    # A user-specified uniform scale is intentional. Freeze the scaled mesh
+    # before the exporter can validate or modify it in place.
+    frozen = signature(obj, True) if verify_game_basis else None
     precision=None
     if fmt in ("glb","both"):
         obj["physical_scale_known"]=False;obj["allow_unknown_scale"]=True
@@ -108,11 +155,22 @@ def export_bundle(obj,out,parameters):
                                   export_texcoords=True,export_normals=True,export_tangents=True,export_materials="EXPORT",
                                   export_yup=True,export_apply=False,export_animations=False,export_extras=True,
                                   export_image_format="AUTO")
+        if frozen is not None:
+            require(signature(obj, True) == frozen, "GAME_EXPORT_CHANGED_MESH")
+        if orm:
+            from game_pbr import embed_orm
+            embed_orm(Path(out)/"asset.glb",read_glb)
         gltf,_=read_glb(Path(out)/"asset.glb")
         for material in gltf.get("materials",[]):
             require("baseColorTexture" in material.get("pbrMetallicRoughness",{}),"GLB_COLOR_BINDING_MISSING")
             require("normalTexture" in material and "occlusionTexture" in material,"GLB_MAP_BINDING_MISSING")
-    write(Path(out)/"export-metadata.json",{"physical_scale_known":False,"allow_unknown_scale":True,"scale":scale,
+    extras={}
+    if orm:
+        from game_pbr import CHANNELS
+        final_material(obj,out,roughness,metallic)
+        extras["orm"]={"path":"orm.png","channels":CHANNELS,"color_space":"Non-Color",
+                       "obj_binding":"manual","gltf_binding":"metallicRoughnessTexture; separate occlusionTexture"}
+    write(Path(out)/"export-metadata.json",{**extras,"physical_scale_known":False,"allow_unknown_scale":True,"scale":scale,
         "source_to_glTF_column_major":[scale,0,0,0,0,0,-scale,0,0,scale,0,0,0,0,0,1],
         "axes":"Source numeric frame interpreted as right-handed Blender Z-up; glTF right-handed +Y-up, +Z-front",
         "triangulation":"Final triangulation frozen before UV and bake","color":"captured_appearance sRGB",
@@ -124,6 +182,10 @@ def export_bundle(obj,out,parameters):
 def validate_export(directory,out,criteria,request=None):
     directory=Path(directory);out=Path(out)
     previous=json.loads((directory/"result.json").read_text());native_reference=None
+    orm=previous.get("bake",{}).get("maps",{}).get("ao",{}).get("orm")
+    if orm:
+        from game_pbr import verify_orm
+        verify_orm(directory/"orm.png",orm)
     if previous.get('native_topology'):
         from quad_geometry import load_quad_state
         from quad_pipeline import tangent_execution_policy
@@ -164,6 +226,11 @@ def validate_export(directory,out,criteria,request=None):
         material=gltf["materials"][0];embedded_maps={}
         bindings={"color":material["pbrMetallicRoughness"]["baseColorTexture"],
                   "normal":material["normalTexture"],"ao":material["occlusionTexture"]}
+        if orm:
+            pbr=material["pbrMetallicRoughness"]
+            bindings["orm"]=pbr.get("metallicRoughnessTexture",{})
+            require("index" in bindings["orm"] and bindings["orm"].get("texCoord",0)==0 and
+                    pbr.get("metallicFactor",1)==pbr.get("roughnessFactor",1)==1,"GLB_ORM_BINDING_MISSING")
         for kind,binding in bindings.items():
             texture=gltf["textures"][binding["index"]];image=gltf["images"][texture["source"]]
             require(image["mimeType"]=="image/png","ROUNDTRIP_MAP_FORMAT")
@@ -172,10 +239,23 @@ def validate_export(directory,out,criteria,request=None):
             embedded_maps[kind]={"path":kind+".png","sha256":sha(out/(kind+".png")),"source":"GLB embedded image bufferView"}
         roughness=material["pbrMetallicRoughness"].get("roughnessFactor",1)
         metallic=material["pbrMetallicRoughness"].get("metallicFactor",1)
+        if orm:
+            verify_orm(out/"orm.png",orm)
+            shader=next((n for n in imported.data.materials[0].node_tree.nodes if n.type=="BSDF_PRINCIPLED"),None)
+            require(shader and all(shader.inputs[s].is_linked for s in ("Metallic","Roughness")),
+                    "GLB_REIMPORT_ORM_NOT_LINKED")
+            report["checks"].append("GLB ORM hash, linear channel factors and independent shader connections")
+            roughness=previous["display"]["material"]["roughness"]
+            metallic=previous["display"]["material"]["metallic"]
         final_material(imported,out,roughness,metallic)
-        report["display"]=export_obj(imported,out,tangents=True)
+        basis = None
+        if previous.get("export", {}).get("game_basis_frozen"):
+            require(len(arrays(imported)[1]) == previous["statistics"]["triangles"], "GAME_GLB_FACE_COUNT")
+            basis = glb_viewer_basis(imported, gltf, binary)
+        report["display"]=export_obj(imported,out,tangents=True,viewer_basis=basis)
         report["display"]["material"]={"color":"color.png","normal":"normal.png","ao":"ao.png",
             "roughness":roughness,"metallic":metallic,"normal_convention":"OpenGL","color_interpretation":"captured_appearance"}
+        if orm:report["display"]["material"]["orm"]="orm.png"
         report["display"]["provenance"]="Separate-process GLB reimport and embedded maps"
         report["representations"]["viewer"]={"geometry_vertices":len(imported.data.vertices),"corners":after["triangles"]*3,
             "triangles":after["triangles"],"render_vertices":after["triangles"]*3,
@@ -186,6 +266,7 @@ def validate_export(directory,out,criteria,request=None):
                         "embedded_buffers":True,"embedded_images":True,"material_bindings":[{"base_color":m["pbrMetallicRoughness"]["baseColorTexture"],"normal":m["normalTexture"],"occlusion":m["occlusionTexture"]} for m in gltf["materials"]]},
                       geometry_after=after,bounds_error_diagonal=bound_error,surface_error=comparison,uv=uv)
         report["previews"]=render_previews(imported,out)
+        if orm:report["glb_document"]["material_bindings"][0]["metallic_roughness"]=bindings["orm"]
         report["checks"]+=["self-contained GLB","separate-process Blender reimport","surface/bounds/triangle/UV checks","color/normal/AO material bindings","local final render"]
     else:report["previews"]=[]
     # Independently import the portable OBJ/MTL bundle, not merely check a lone OBJ path.
@@ -217,6 +298,7 @@ def validate_export(directory,out,criteria,request=None):
         report.update(geometry_after=after,bounds_error_diagonal=bound_error,surface_error=comparison,
                       uv=uv_check(imported,previous.get("uv",{}).get("resolution",2048),0,criteria))
         for kind in ("color","normal","ao"):shutil.copy2(directory/(kind+".png"),out/(kind+".png"))
+        if orm:shutil.copy2(directory/"orm.png",out/"orm.png")
         material=previous["display"]["material"];final_material(imported,out,material.get("roughness",.8),material.get("metallic",0))
         report["display"]=export_obj(imported,out,tangents=True)
         report["display"].update(material=material,provenance="Separate-process portable OBJ reimport and declared map sidecars")
@@ -282,6 +364,10 @@ def main(request_path):
                 if operation in ('bake_textures','export_asset'):
                     result['execution_policy']=tangent_execution_policy(request,obj)
             before=stats(obj);result["source_statistics"]=before
+            if (operation in ("bake_textures", "export_asset")
+                    and (params.get("game_sparse_transfer") or inherited.get("parameters", {}).get("game_sparse_transfer"))):
+                from quad_pipeline import tangent_execution_policy
+                result["execution_policy"] = tangent_execution_policy(request, obj)
             if operation=="analyze_mesh":
                 result["kind"]="mesh_analysis";result["analysis"]=stats(obj,True)
                 result["representations"]={"source":representation(obj,include_render=before["triangles"]<=500000)}
@@ -290,7 +376,11 @@ def main(request_path):
                 result["kind"]="prepared_mesh";result["cleanup"]=apply_recipe(obj,params.get("recipe",{}))
                 result["warnings"]+=quality_warnings(before,result["cleanup"]["after"])
             elif operation=="optimize_mesh":
-                result["kind"]="optimized_mesh";result["optimization"]=optimize(obj,params["triangle_budget"],criteria)
+                result["kind"]="optimized_mesh"
+                result["optimization"]=optimize(obj,params["triangle_budget"],criteria,
+                    protected_vertices=params.get("game_protected_vertices"),game_guard=params.get("game_tangent_guard",False),
+                    game_detail_baseline=params.get("game_detail_baseline",False),
+                    game_adaptive=params.get("game_adaptive",False))
                 result["quality_status"]=result["optimization"].get("quality_status","passed");result["warnings"]+=result["optimization"]["warnings"]
             elif operation=="unwrap_uv":
                 result["kind"]="uv_mesh";resolution=int(params.get("resolution",2048));padding=int(params.get("padding_px",8))
@@ -302,6 +392,13 @@ def main(request_path):
                     result["uv_failure"]={**getattr(error,"uv_profile_diagnostics",{}),"validation":getattr(error,"uv_report",{})}
                     save_state(obj,out);result["uv_failure"]["preview"]=uv_preview(obj,out)
                     raise
+                if params.get("game_atlas") == "game-atlas-v1":
+                    from game_atlas import select_layout
+                    result["uv"] = select_layout(obj, resolution, padding, criteria, result["uv"])
+                if (inherited.get("parameters", {}).get("game_tangent_guard")
+                        and result["uv"]["shading_policy"] == "preserve" and not inherited.get("lod_metadata")):
+                    from game_slivers import stabilize_game_tangents
+                    stabilize_game_tangents(obj, result["uv"])
                 result["representations"]["after_uv"]=representation(obj,resolution)
                 result["uv"]["preview"]=uv_preview(obj,out)
                 result["warnings"].append("New UV geometry requires a bake; original texture preview is not the transferred captured color.")
@@ -340,7 +437,17 @@ def main(request_path):
                     result['bake_contract_validation']['lod_binding']=check_lod_binding(obj,inherited,request)
                 for kind in ("color","normal","ao","mask"):
                     source=Path(request["source_directory"])/(kind+".png");require(source.is_file(),"BAKED_MAP_MISSING: "+kind);shutil.copy2(source,out/source.name)
-                result["export"]=export_bundle(obj,out,params)
+                orm=previous.get("bake",{}).get("maps",{}).get("ao",{}).get("orm")
+                if orm:
+                    from game_pbr import verify_orm
+                    shutil.copy2(Path(request["source_directory"])/"orm.png",out/"orm.png")
+                    verify_orm(out/"orm.png",orm)
+                game_export = bool(inherited.get("parameters", {}).get("game_sparse_transfer"))
+                result["export"]=export_bundle(obj,out,params,verify_game_basis=game_export)
+                if game_export:
+                    if float(params.get("scale", 1)) == 1:
+                        check_bake_signature(obj, previous)
+                    result["export"]["game_basis_frozen"] = True
                 result["bake"]=previous.get("bake",{});result["uv"]=previous.get("uv",{})
                 copy_uv_preview(request["source_directory"],out,result["uv"])
                 result["representations"]={**previous.get("representations",{}),"pre_export":representation(obj)}
@@ -354,6 +461,8 @@ def main(request_path):
             if result["kind"] in ("baked_mesh","asset_export"):
                 result["display"]["material"]={"color":"color.png","normal":"normal.png","ao":"ao.png","roughness":params.get("roughness",.8),
                     "metallic":params.get("metallic",0),"normal_convention":"OpenGL","color_interpretation":"captured_appearance"}
+                if result["bake"]["maps"]["ao"].get("orm"):
+                    result["display"]["material"]["orm"]="orm.png"
             save_state(obj,out)
             if result.get('uv',{}).get('profile')=='smart66-clearance-v1':
                 from uv_clearance import verify_serialized

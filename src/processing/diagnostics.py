@@ -25,6 +25,17 @@ def corner_data(obj,tangents=False):
         tangent=np.column_stack((t.reshape(-1,3),sign))
     return xyz,tri,loops,material,normals,uv,tangent
 
+TANGENT_TOLERANCE = 1e-4  # Same frame tolerance as the independent GLB validator.
+
+
+def invalid_tangent_corners(normals, tangents):
+    directions, sign = tangents[:, :3], tangents[:, 3]
+    errors = np.column_stack((abs(np.linalg.norm(normals, axis=1) - 1),
+                              abs(np.linalg.norm(directions, axis=1) - 1),
+                              abs((normals * directions).sum(axis=1)), abs(abs(sign) - 1)))
+    return np.any((errors > TANGENT_TOLERANCE) | ~np.isfinite(errors), axis=1)
+
+
 def signature(obj,with_tangents=True):
     xyz,tri,loops,material,normals,uv,tangent=corner_data(obj,with_tangents)
     digest=lambda a:hashlib.sha256(np.ascontiguousarray(a).tobytes()).hexdigest()

@@ -161,9 +161,37 @@ inline int checkStudioSetup(QQuickWindow &window, Controller &controller, const 
               "The welcome screen does not explain the optimizer input");
     }
     capture("worker-ready.png");
+    if(request["check_import_prompt"].toBool()) {
+        click("setupSkip");
+        wait([&]{return !controller.projectId().isEmpty() && control("importGameMeshButton")->property("visible").toBool();},
+             "Open an empty model project for the import prompt check");
+        check(!controller.blenderLocation().contains("executable_verified"),"Import test needs an unchecked configuration");
+        click("importGameMeshButton");
+        wait([&]{return guide->property("visible").toBool() && guide->property("toolsOnly").toBool()
+                     && guide->property("step").toInt()==1 && !controller.blenderLocation().value("executable_verified").toBool();},
+             "Import without Blender did not open setup");
+        capture("import-setup.png");
+        click("setupNext");
+        invoke("studioSetupGuideAction","triggered");
+    }
     click("setupNext");
+    if(request["expect_discovered_blender"].toBool())
+        wait([&]{return control("setupUseBlender")->property("visible").toBool();},"Installed Blender not offered");
     if(request.contains("local_blender")) {
-        controller.chooseBlender(request["local_blender"].toString());
+        const auto local=request["local_blender"].toString();
+        if(request["activate_discovered_blender"].toBool()) {
+            auto *choices=control("setupDiscoveredBlenders");
+            const auto trusted=QFileInfo(QDir::fromNativeSeparators(local)).canonicalFilePath();
+            const auto selected=[&] {
+                return control("setupUseBlender")->property("executablePath").toString();
+            };
+            for(int i=0;i<choices->property("count").toInt()&&QFileInfo(selected()).canonicalFilePath()!=trusted;++i)
+                choices->setProperty("currentIndex",i);
+            check(!trusted.isEmpty()&&QFileInfo(selected()).canonicalFilePath()==trusted,
+                  "Unexpected discovery candidate: "+selected());
+            capture("discovered.png");
+            click("setupUseBlender");
+        } else controller.chooseBlender(local);
         wait([&]{return controller.blenderLocation().value("fbx_modules_verified").toBool()&&!controller.exportProfiles().isEmpty();},
              "The selected Blender did not enable the bundled FBX profiles");
     }

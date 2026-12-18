@@ -29,7 +29,7 @@ qt_add_qml_module(obliqforge URI ObliqForge VERSION 1.0
     QML_FILES Main.qml Studio.qml StudioIcon.qml StudioButton.qml StudioMenuItem.qml StudioTab.qml StudioDialog.qml StudioAbout.qml StudioCombo.qml StudioPhotos.qml StudioViewer.qml StudioAxes.qml
         StudioTasks.qml StudioReconstruction.qml StudioExport.qml StudioLegacyExport.qml StudioSettings.qml StudioFacts.qml StudioField.qml StudioResultSummary.qml GuidedScan.qml
         ProcessingPanel.qml LodPanel.qml LodReuseInput.qml PhotoMaskPanel.qml ExportProfilePanel.qml
-        BlenderSettingsPane.qml StudioFirstRun.qml
+        BlenderSettingsPane.qml StudioFirstRun.qml StudioOptimizer.qml StudioBlenderSearch.qml StudioPhotoTools.qml
     RESOURCES brand/obliqforge_mark.png i18n/ru.json i18n/uk.json i18n/de.json i18n/fr.json)
 qt_add_executable(obliqforge-blender-location-test ../../tests/desktop_blender_location.cpp controller.cpp controller.h worker_startup.cpp worker_startup.h workspace_files.cpp workspace_files.h)
 target_link_libraries(obliqforge-blender-location-test PRIVATE obliqforge-pipeline Qt6::Concurrent Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::WebSockets)

@@ -33,9 +33,13 @@ StudioDialog {
         step = 1;
         open();
         controller.inspectBlenderLocation();
+        studioSetup.findTools();
     }
     onClosed: studioSetup.finishGuide()
-    onStepChanged: if (step === 1 && visible) controller.inspectBlenderLocation()
+    onStepChanged: if (step === 1 && visible) {
+        controller.inspectBlenderLocation();
+        studioSetup.findTools();
+    }
     FileDialog {
         id: blenderPicker
         title: qsTr("Choose Blender executable")
@@ -159,7 +163,7 @@ StudioDialog {
                     spacing: 8
                     SectionTitle { text: qsTr("Blender") }
                     BodyText {
-                        text: guide.blenderReady ? qsTr("Blender is ready to use in this workspace.") : qsTr("Choose an installed Blender for mesh optimization, UVs and texture baking, or download the supported LTS version.")
+                        text: guide.blenderReady ? qsTr("Blender is ready to use in this workspace.") : qsTr("Choose Blender to optimize meshes, create UVs and bake textures.")
                     }
                     BodyText {
                         visible: guide.blenderReady
@@ -167,14 +171,20 @@ StudioDialog {
                         color: Studio.success
                         wrapMode: Text.WrapAnywhere
                     }
+                    StudioBlenderSearch {
+                        id: blenderSearch
+                        Layout.fillWidth: true
+                        guideMode: true
+                        visible: !guide.blenderReady && !studioSetup.busy
+                    }
                     Flow {
                         Layout.fillWidth: true
                         spacing: 6
-                        visible: !guide.blenderReady && !studioSetup.busy
+                        visible: (!guide.blenderReady || guide.toolsOnly) && !studioSetup.busy
                         StudioButton {
                             objectName: "setupSelectBlender"
                             text: qsTr("Choose installed Blender…")
-                            highlighted: true
+                            highlighted: !guide.blenderReady && !blenderSearch.selection
                             onClicked: blenderPicker.open()
                         }
                         StudioButton {
@@ -193,6 +203,12 @@ StudioDialog {
                     BodyText {
                         visible: !guide.blenderReady && !studioSetup.downloadAvailable && !studioSetup.busy
                         text: qsTr("Automatic Blender installation is unavailable for this platform or workspace.")
+                    }
+                    StudioButton {
+                        visible: !guide.blenderReady && !studioSetup.downloadAvailable && !studioSetup.busy
+                        flat: true
+                        text: qsTr("Open the Blender download page")
+                        onClicked: Qt.openUrlExternally("https://www.blender.org/download/")
                     }
                     BodyText {
                         visible: !guide.blenderReady && !studioSetup.busy && !!controller.blenderLocation.message
@@ -226,19 +242,11 @@ StudioDialog {
                         wrapMode: Text.WrapAnywhere
                     }
                     Rectangle {
-                        visible: guide.toolsOnly
                         Layout.fillWidth: true
                         implicitHeight: 1
                         color: Studio.divider
                     }
-                    SectionTitle { visible: guide.toolsOnly; text: qsTr("Optional photo reconstruction") }
-                    BodyText {
-                        visible: guide.toolsOnly
-                        text: !controller.connected ? qsTr("Connect the worker to check the photo-set tools.")
-                             : !guide.scanProfile ? qsTr("No complete photo-set profile was found. To scan overlapping photos, use the package that includes COLMAP and OpenMVS.")
-                             : qsTr("COLMAP and OpenMVS are available in the %1 profile.").arg(guide.scanProfile) +
-                               (guide.scanProfile === controller.portableCpuProfile ? "\n" + Studio.portableScanLabel() : "")
-                    }
+                    StudioPhotoTools { Layout.fillWidth: true }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true

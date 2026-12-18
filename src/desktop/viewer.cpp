@@ -160,7 +160,7 @@ ViewerSceneData loadViewerScene(const QJsonObject &artifact){
             }
         }
         const auto normalName=material["normal"].toString(),aoName=material["ao"].toString();
-        require(baked||(normalName.isEmpty()&&aoName.isEmpty()),"Map material is not supported for this artifact kind");
+        require(baked||(normalName.isEmpty()&&aoName.isEmpty()&&!material.contains("orm")),"Map material is not supported for this artifact kind");
         if(!normalName.isEmpty())require(material["normal_convention"]=="OpenGL","Unsupported tangent-normal convention");
         if(baked&&slotBindings.isEmpty())require(material["color_interpretation"]=="captured_appearance","Unsupported captured-color interpretation");
         bool needsTangents=!normalName.isEmpty();for(const auto &binding:slotBindings)needsTangents|=!binding["normal"].toString().isEmpty();
@@ -303,6 +303,14 @@ ViewerSceneData loadViewerScene(const QJsonObject &artifact){
             ViewerPartData part;part.name=materials[m].name;part.texture=image;part.diffuse=materials[m].diffuse;part.minimum=result.minimum;part.maximum=result.maximum;
             part.normalMap=slotBindings.isEmpty()?normalImage:binding["normal"].toString().isEmpty()?QImage():readMap(binding["normal"].toString());
             part.aoMap=slotBindings.isEmpty()?aoImage:binding["ao"].toString().isEmpty()?QImage():readMap(binding["ao"].toString());
+            if(binding.contains("orm")) {
+                // One linear texture serves all three channels without allocating
+                // a second GPU copy for the greyscale AO compatibility map.
+                auto packed=readMap(binding["orm"].toString());
+                require(packed.size()==image.size()&&packed.size()==part.aoMap.size(),"ORM map size mismatch");
+                part.aoMap=packed;
+                part.packedOrm=true;
+            }
             const auto factors=referenceMaterial.isEmpty()?binding:referenceMaterial;
             part.roughness=float(factors["roughness"].toDouble(0.8));part.metallic=float(factors["metallic"].toDouble(0));
             require(std::isfinite(part.roughness)&&part.roughness>=0&&part.roughness<=1&&std::isfinite(part.metallic)&&part.metallic>=0&&part.metallic<=1,"Invalid material scalar");
@@ -384,7 +392,7 @@ void Viewer::applyScene(const ViewerSceneData &scene,quint64 generation){
                 hasNormalMap_|=!p.normalMap.isNull();hasAoMap_|=!p.aoMap.isNull();
                 parts_<<QVariantMap{{"geometry",QVariant::fromValue(geometry)},{"textureData",QVariant::fromValue(texture)},
                     {"normalData",QVariant::fromValue(dataMap(p.normalMap))},{"aoData",QVariant::fromValue(dataMap(p.aoMap))},
-                    {"roughness",p.roughness},{"metallic",p.metallic},{"name",p.name},{"diffuseColor",p.diffuse}};
+                    {"packedOrm",p.packedOrm},{"roughness",p.roughness},{"metallic",p.metallic},{"name",p.name},{"diffuseColor",p.diffuse}};
                 textures<<QString("%1 × %2").arg(p.texture.width()).arg(p.texture.height());
             }
             minimum_=scene.minimum;maximum_=scene.maximum;

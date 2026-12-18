@@ -38,6 +38,7 @@ class Controller : public QObject {
     Q_PROPERTY(quint64 selectionRevision READ selectionRevision NOTIFY changed)
     Q_PROPERTY(bool processingAvailable READ processingAvailable NOTIFY changed)
     Q_PROPERTY(bool gameOptimizationAvailable READ gameOptimizationAvailable NOTIFY changed)
+    Q_PROPERTY(bool cyclesHipSupported READ cyclesHipSupported NOTIFY changed)
     Q_PROPERTY(bool artifactPending READ artifactPending NOTIFY changed)
     Q_PROPERTY(QString maskTransferRoot READ maskTransferRoot NOTIFY changed)
     Q_PROPERTY(QString maskExportRoot READ maskExportRoot NOTIFY changed)
@@ -86,6 +87,7 @@ public:
     quint64 selectionRevision() const{return artifactRequest_;}
     bool processingAvailable() const{return processingAvailable_;}
     bool gameOptimizationAvailable() const{return connected_&&gameOptimizationSupported_;}
+    bool cyclesHipSupported() const{return connected_&&cyclesHipSupported_;}
     bool artifactPending() const{return selectedArtifact_.isEmpty()&&inflight_.contains("artifact_info");}
     QString maskTransferRoot() const{return maskTransferRoot_;}
     QString maskExportRoot() const{return maskExportRoot_;}
@@ -103,7 +105,7 @@ public:
     Q_INVOKABLE void openProject(const QString &path);
     Q_INVOKABLE void importPhotos(const QString &paths);
     Q_INVOKABLE void importMesh(const QString &path);
-    Q_INVOKABLE void optimizeGameAsset(const QString &source,const QString &profile,int textureSize,int triangleLimit);
+    Q_INVOKABLE void optimizeGameAsset(const QString &source,const QString &profile,int textureSize,int triangleLimit,const QString &bakeDevice);
     Q_INVOKABLE bool hasReferenceViews(const QVariantList &photos) const;
     Q_INVOKABLE QVariantMap referenceAssignments(const QVariantList &photos) const;
     Q_INVOKABLE QUrl photoUrl(const QString &path) const;
@@ -143,6 +145,7 @@ signals:
     void rpcFailed(QString method,QJsonObject error);
     void jobEvidenceReady(QJsonObject evidence);
     void scanAccepted(QString project,QString job);
+    void meshImportAccepted(QString project,QString job);
     void photoMasksReply(QString method,QJsonObject result);
     void photoMasksFailed(QString method,QJsonObject error);
 private:
@@ -179,6 +182,8 @@ private:
     quint64 artifactRequest_=0;
     bool referenceSupported_=false;
     bool gameOptimizationSupported_=false;
+    bool cyclesHipSupported_=false;
+    bool optimizerHistorySupported_=false;
     bool copyingMesh_=false;
     bool referenceCalibrationSupported_=false;
     bool partialReferencesSupported_=false;

@@ -20,6 +20,15 @@ def infer(data,source):
         limited=not error.get('passed',False) or optimization.get('quality_status')=='quality_limited'
         q['geometry']={'status':'quality_limited' if limited else 'passed','surface_error':copy.deepcopy(error),
                        'scope':'Derivative versus explicitly prepared source; not physical reconstruction accuracy'}
+        if 'redistribution' in optimization:
+            q['geometry']['redistribution']=copy.deepcopy(optimization['redistribution'])
+        detail=optimization.get('detail_preservation')
+        if detail:
+            # Carry the two measurements through UV, baking and export. The
+            # full vertex list stays on the optimization receipt.
+            fields=('policy','selected','reason','units','holdout_samples','holdout_sha256',
+                    'baseline_detail','candidate_detail','retained_anchors')
+            q['geometry']['detail_preservation']={key:copy.deepcopy(detail[key]) for key in fields if key in detail}
         if limited:
             q['limitations'].append(reason('GEOMETRY_PROCESSING_LIMIT','geometry','surface_error_or_budget',error,
                 {'p95_diagonal':CRITERIA['surface_p95_diagonal_max'],'sampled_max_diagonal':CRITERIA['surface_sampled_max_diagonal_max'],

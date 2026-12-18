@@ -155,9 +155,28 @@ void performModelJob(const QString &project, const QJsonObject &job, const QJson
         check(result.state=="succeeded",op+": "+result.error);
         return registeredArtifact(project,result.result["artifact_id"].toString());
     };
+    const bool gameGuard=external&&binding["script_sha256"].toObject().contains("game_slivers.py");
+    const bool gameAtlas=gameGuard&&binding["script_sha256"].toObject().contains("game_atlas.py");
+    bool detailBaseline=false;
+    const bool adaptiveAvailable=gameGuard&&mode=="game"&&binding["script_sha256"].toObject().contains("game_adaptive.py");
+    bool adaptiveRetry=false;
+    QJsonArray protectedVertices;
     auto stage=[&](const QString &op,const QJsonObject &source,const QJsonObject &options) {
+        auto normalized=normalizeAssetParameters(op,options,true);
+        if(gameGuard&&op=="bake_textures"&&binding["script_sha256"].toObject().contains("game_transfer.py"))
+            normalized["game_sparse_transfer"]=true;
+        if(gameGuard&&op=="optimize_mesh") {
+            // Internal, hash-bound parameters from a verified prior attempt.
+            // Neither the CLI nor a model file can supply vertex IDs here.
+            normalized["game_tangent_guard"]=true;
+            if(adaptiveAvailable&&!adaptiveRetry)normalized["game_adaptive"]=true;
+            if(detailBaseline)normalized["game_detail_baseline"]=true;
+            if(!protectedVertices.isEmpty())normalized["game_protected_vertices"]=protectedVertices;
+        }
+        if(gameAtlas&&op=="unwrap_uv"&&options["uv_profile"]=="legacy-smart66-v1")
+            normalized["game_atlas"]="game-atlas-v1";
         return run(op,{{"source_artifact_id",source["artifact_id"]},{"source_manifest_sha256",source["manifest_sha256"]},
-            {"parameters",normalizeAssetParameters(op,options,true)}},{});
+            {"parameters",normalized}},{});
     };
     try {
         progress("verify_inputs");save();
@@ -205,11 +224,19 @@ void performModelJob(const QString &project, const QJsonObject &job, const QJson
             target=std::clamp(int(sourceCount*ratio),500,preferredMax);
         }
         target=std::min(target,ceiling);
+        const int initialTarget=target;
         QJsonObject optimized;
         int capCorrections=0;
         auto optimize=[&] {
             for(;;) {
-                optimized=stage("optimize_mesh",prepared,{{"triangle_budget",target}});
+                try {
+                    optimized=stage("optimize_mesh",prepared,{{"triangle_budget",target}});
+                } catch(const PipelineFailure &failure) {
+                    if(protectedVertices.isEmpty()||tree->cancelled()||failure.code!="DECIMATE_DEGENERATE")throw;
+                    report["tangent_guard_rejected"]=failure.code;
+                    protectedVertices={};
+                    continue;
+                }
                 const auto result=processingResult(optimized);
                 const auto metrics=result["optimization"].toObject();
                 const int actual=result["statistics"].toObject()["triangles"].toInt();
@@ -220,9 +247,19 @@ void performModelJob(const QString &project, const QJsonObject &job, const QJson
                     &&after["inconsistent_oriented_shared_edges"].toInt()<=before["inconsistent_oriented_shared_edges"].toInt();
                 const bool accurate=target==sourceCount||metrics["surface_error"].toObject()["passed"].toBool();
                 QJsonArray trials=report["optimization_trials"].toArray();
-                trials.append(QJsonObject{{"target",target},{"actual",actual},{"surface_passed",accurate},
-                    {"edge_topology_preserved",topologyPreserved},{"artifact_id",optimized["artifact_id"]}});
+                QJsonObject trial{{"target",target},{"actual",actual},{"surface_passed",accurate},
+                    {"edge_topology_preserved",topologyPreserved},{"artifact_id",optimized["artifact_id"]}};
+                if(!protectedVertices.isEmpty())trial["guarded_vertices"]=protectedVertices.size();
+                trials.append(trial);
                 report["optimization_trials"]=trials;save();
+                if(!protectedVertices.isEmpty()&&(!accurate||!topologyPreserved||
+                    metrics["quality_status"]!="passed"||(limit&&actual>limit))) {
+                    // The optional repair must never bypass the original fallback
+                    // policy or convert a previously usable surface into a worse one.
+                    report["tangent_guard_rejected"]="GEOMETRY_CHECK";
+                    protectedVertices={};
+                    continue;
+                }
                 if(limit&&actual>limit) {
                     check(target>1&&capCorrections++<2,"Optimization cannot meet the explicit triangle limit");
                     target=std::max(1,target-(actual-limit)-2);
@@ -240,7 +277,9 @@ void performModelJob(const QString &project, const QJsonObject &job, const QJson
         QStringList uvProfiles{"legacy-smart66-v1"};
         if(binding["scan_uv_fallback"]=="scan-smart32-v1")uvProfiles.append("scan-smart32-v1");
         if(binding["scan_uv_overlap_repair"]=="scan-split-overlap-v1")uvProfiles.append("scan-split-overlap-v1");
-        for(int budgetRetries=0;uv.isEmpty();++budgetRetries) {
+        int budgetRetries=0;
+        bool guardTried=false;
+        while(uv.isEmpty()) {
             optimize();
             for(const auto &profile:uvProfiles) {
                 uvOptions["uv_profile"]=profile;
@@ -252,7 +291,55 @@ void performModelJob(const QString &project, const QJsonObject &job, const QJson
                     const bool badPadding=external&&failure.code=="UV_ISLAND_PADDING";
                     if((failure.code!="UV_OVERLAP"&&!badBasis&&!badPadding)||tree->cancelled())throw;
                     if(!report.contains("uv_fallback_reason"))report["uv_fallback_reason"]=failure.code;
+                    const auto metrics=processingResult(optimized)["optimization"].toObject();
+                    const bool redistributed=metrics["redistribution"].toObject()["selected"].toBool();
+                    const auto risk=metrics["tangent_risk"].toObject();
+                    const auto vertices=risk["source_vertices"].toArray();
+                    const bool canProtect=gameGuard&&!guardTried&&failure.code=="UV_INVALID_TANGENT_FRAME"&&
+                        risk["status"]=="candidate"&&!vertices.isEmpty()&&vertices.size()<=192;
+                    // A confirmed bad frame with a known sliver gets the existing
+                    // source-vertex guard directly, without discarding the allocation first.
+                    if(adaptiveAvailable&&!adaptiveRetry&&redistributed&&!canProtect) {
+                        // Retry the same protected, independent collapse before falling back
+                        // to another anchor set or UV policy. Never reuse the failed atlas.
+                        adaptiveRetry=true;
+                        auto retries=report["redistribution_retries"].toArray();
+                        retries.append(QJsonObject{{"reason",failure.code},{"target",target},
+                            {"rejected_artifact_id",optimized["artifact_id"]}});
+                        report["redistribution_retries"]=retries;
+                        save();
+                        break;
+                    }
+                    if(!detailBaseline&&!(redistributed&&canProtect)&&
+                       metrics["detail_preservation"].toObject()["selected"]=="feature_anchors") {
+                        // Try the unweighted reduction at the same budget before
+                        // changing the requested resolution or triangle count.
+                        detailBaseline=true;
+                        adaptiveRetry=false;
+                        report["detail_retry"]=QJsonObject{{"reason",failure.code},{"target",target},
+                            {"rejected_artifact_id",optimized["artifact_id"]}};
+                        save();
+                        break;
+                    }
+                    if(canProtect) {
+                        // A new collapse from prepared, never from the failed mesh.
+                        guardTried=true;
+                        protectedVertices=vertices;
+                        adaptiveRetry=false;
+                        report["tangent_guard_retry"]=QJsonObject{{"target",target},{"reason",failure.code},
+                            {"rejected_artifact_id",optimized["artifact_id"]},{"risk",risk}};
+                        save();
+                        break;
+                    }
                     if(profile==uvProfiles.last()) {
+                        if(!protectedVertices.isEmpty()) {
+                            // Exhaust the remaining profiles on the original mesh
+                            // before increasing the budget or giving up on a cap.
+                            report["tangent_guard_rejected"]=failure.code;
+                            protectedVertices={};
+                            save();
+                            break;
+                        }
                         if(!badBasis||capCorrections||budgetRetries>=2)throw;
                         // Quality starts with the full mesh and can reduce it to remove unstable triangles.
                         // The reducing presets instead retain additional geometry on later attempts.
@@ -262,6 +349,8 @@ void performModelJob(const QString &project, const QJsonObject &job, const QJson
                         auto changes=report["uv_budget_changes"].toArray();
                         changes.append(QJsonObject{{"rejected_target",target},{"next_target",next},{"reason",failure.code}});
                         report["uv_budget_changes"]=changes;
+                        protectedVertices={};
+                        ++budgetRetries;
                         target=next;
                     }
                     save();
@@ -277,6 +366,26 @@ void performModelJob(const QString &project, const QJsonObject &job, const QJson
         outcome.result={{"artifact_id",asset["artifact_id"]},{"kind","asset_export"},{"master_artifact_id",master["artifact_id"]},
             {"master_reused",report["master_reused"]},{"mesh_profile",mode},{"quality_status",manifest["quality_status"]},{"texture_size",resolution},
             {"source_triangles",sourceCount},{"actual_triangles",processingResult(optimized)["statistics"].toObject()["triangles"]}};
+        if(external) {
+            const auto processed=processingResult(asset);
+            const auto layout=processed["uv"].toObject();
+            outcome.result["initial_triangle_target"]=initialTarget;
+            outcome.result["uv_coverage_fraction"]=layout["raster_coverage_fraction"];
+            outcome.result["subtexel_surface_fraction"]=layout["diagnostics"].toObject()["surface_fraction_in_subtexel_triangles"];
+            const auto bakeDevice=processed["bake"].toObject()["device"].toObject();
+            outcome.result["bake_device_effective"]=bakeDevice["effective"];
+            outcome.result["bake_device_requested"]=device;
+            outcome.result["bake_device_fallback"]=bakeDevice["fallback"].toBool();
+            if(bakeDevice["fallback"].toBool())outcome.result["bake_fallback_reason"]=bakeDevice["fallback_reason"];
+            const auto repair=layout["tangent_repair"].toObject();
+            outcome.result["tangent_guard_used"]=!protectedVertices.isEmpty()||!repair.isEmpty();
+            if(!repair.isEmpty())outcome.result["local_flat_faces"]=repair["flat_faces"].toArray().size();
+            if(target!=initialTarget) {
+                const auto changes=report["uv_budget_changes"].toArray();
+                outcome.result["budget_change_reason"]=!changes.isEmpty()?changes.last().toObject()["reason"].toString()
+                    :capCorrections?QStringLiteral("TRIANGLE_LIMIT"):QStringLiteral("GEOMETRY_CHECK");
+            }
+        }
         query(database.db,"BEGIN IMMEDIATE");
         try {
             auto parent=getJob(database.db,id);

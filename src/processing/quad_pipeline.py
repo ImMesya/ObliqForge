@@ -26,7 +26,7 @@ def tangent_execution_policy(request,render):
     return {'quad_tangent_policy':TANGENT_EXECUTION_POLICY,'native_task_threads':1,
         'actual_process_threads_argument':1,'deterministic_recompute':'passed',
         'corner_tangents_sha256':after['corner_tangents'],
-        'scope':'Invocation-local native task scheduler; CUDA device remains separately measured; exact hashes, no numerical tolerance'}
+        'scope':'Invocation-local native task scheduler; Cycles device remains separately measured; exact hashes, no numerical tolerance'}
 
 def binding(native,render,mapping,request,previous=None):
     previous=previous or {}

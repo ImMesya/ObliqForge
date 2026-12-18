@@ -338,6 +338,12 @@ QJsonObject Worker::enqueue(const QJsonObject &config,const QString &project,con
             }
         }
         verifyProcessingBinding(processingBinding);
+        const auto options=params["parameters"].toObject();
+        const auto device=type=="optimize_game_asset"?params["bake_device"].toString():
+            type=="lod_generate"?options["bake"].toObject()["device_policy"].toString():options["device_policy"].toString();
+        if(device=="hip_required"||device=="cuda_required")
+            require(processingBinding["script_sha256"].toObject().contains("cycles_devices.py"),
+                "This pinned processing package predates the CUDA/HIP selector. Use an updated package for new bakes.",-32020);
         if(isFbxExport(type,params["parameters"].toObject()))verifyExportBinding(processingBinding);
         requestIdentity["processing_binding"]=processingBinding;
     }
@@ -655,12 +661,21 @@ QJsonObject Worker::dispatch(const QString &method,const QJsonObject &params) {
         for(auto it=profiles.begin();it!=profiles.end();++it) {keys.append(it.key());details.append(profileDetail(config,it.key()));}
         for(const auto &key:config["recommended_profiles"].toArray())
             if(profileDetail(config,key.toString())["qualification_status"]=="qualified") recommended.append(key);
+        QJsonArray optimizerDevices;
+        try {
+            const auto package=bundledMeshProcessing(referenceBlender(config))["script_sha256"].toObject();
+            if(package.contains("import_game_mesh.py"))
+                optimizerDevices=package.contains("cycles_devices.py")?QJsonArray::fromStringList(bakeDevicePolicies())
+                    :QJsonArray{"cpu_only","gpu_required","gpu_preferred"};
+        } catch(const std::exception &) {
+            // A missing package should not disable project recovery and settings.
+        }
         return {{"blender_location_config",baseConfigPath},{"methods",QJsonArray::fromStringList(methods())},{"profiles",keys},{"profile_details",details},{"recommended_profiles",recommended},
             {"max_message_bytes",65536},{"max_log_bytes",65536},{"max_preview_bytes",1048576},
             {"max_event_page",100},{"heavy_concurrency",1},{"units","unknown"},
             {"scan_mesh_profiles",QJsonArray{"balanced","quality","game"}},
             {"reference_mesh_profiles",QJsonArray{"balanced","quality","game"}},{"partial_reference_views",true},
-            {"reference_calibration",true},
+            {"reference_calibration",true},{"optimizer_history",true},{"bake_device_policies",optimizerDevices},
             {"processing",processingCapabilities()},{"lod",lodCapabilities()},{"photo_masks",photoMaskCapabilities(config)},
             {"export_profiles",preferenceError.isEmpty()?exportProfiles(config):QJsonObject{{"profiles",QJsonArray{}},{"available",false},{"error",preferenceError},{"unreal_import","unverified"}}},
             {"pipeline","Blender static mesh optimization, UVs, baking and export; optional COLMAP and OpenMVS photo reconstruction"}};
@@ -728,7 +743,7 @@ QJsonObject Worker::dispatch(const QString &method,const QJsonObject &params) {
         only(params,{"project_id","source_artifact_id","mesh_profile","triangle_limit","texture_size","bake_device","idempotency_key"});
         auto options=meshOptions(params);
         const auto device=params.contains("bake_device")?requiredString(params,"bake_device",16):QStringLiteral("gpu_preferred");
-        require(QStringList{"gpu_preferred","cpu_only","gpu_required"}.contains(device),"Choose gpu_preferred, cpu_only or gpu_required for bake_device");
+        require(bakeDevicePolicies().contains(device),"Choose one of these bake_device values: "+bakeDevicePolicies().join(", "));
         const auto source=registeredArtifact(project,requiredString(params,"source_artifact_id",64));
         const auto manifest=source["manifest"].toObject();
         require(manifest["kind"]=="master"&&manifest["method"]=="external_mesh","Select a model from Import 3D model");
@@ -960,12 +975,11 @@ QJsonObject Worker::dispatch(const QString &method,const QJsonObject &params) {
             requiredString(params,"idempotency_key",128));
     }
     if(method=="list_artifacts") {
-        only(params,{"project_id","limit"});
+        only(params,{"project_id","limit","include_imports"});
+        require(!params.contains("include_imports")||params["include_imports"].isBool(),"Expected boolean: include_imports");
         auto limit=params["limit"].toInt(100);require(limit>0&&limit<=100,"Artifact page limit is 1..100");
         Database database(project+"/obliqforge.sqlite");
-        auto q=query(database.db,"SELECT id,state,data FROM artifacts ORDER BY rowid DESC LIMIT ?",{limit});
-        QJsonArray artifacts;
-        while(q.next()) {
+        auto summarize=[&](const QSqlQuery &q) {
             auto entry=objectText(q.value(2).toString());
             if(entry["kind"]=="photo_mask_set")entry.remove("inventory");
             entry["artifact_id"]=q.value(0).toString();entry["state"]=q.value(1).toString();
@@ -980,9 +994,27 @@ QJsonObject Worker::dispatch(const QString &method,const QJsonObject &params) {
             entry["integrity"]=summary;
             entry["effective_usability"]=integrity.contains("effective_usability")?integrity["effective_usability"]:QJsonValue::Null;
             if(q.value(1).toString()!="ready")entry["effective_usability"]=false;
-            artifacts.append(entry);
+            return entry;
+        };
+        auto q=query(database.db,"SELECT id,state,data,rowid FROM artifacts ORDER BY rowid DESC LIMIT ?",{limit});
+        QJsonArray artifacts;
+        qint64 oldest=0;
+        while(q.next()) {
+            oldest=q.value(3).toLongLong();
+            artifacts.append(summarize(q));
         }
-        return {{"artifacts",artifacts}};
+        QJsonObject result{{"artifacts",artifacts}};
+        if(params["include_imports"].toBool()) {
+            // Each optimization produces several artifacts. A long experiment
+            // should not displace the input model from Studio's source picker.
+            QJsonArray imports;
+            auto older=query(database.db,"SELECT id,state,data FROM artifacts WHERE rowid < ? "
+                "AND json_extract(data,'$.method')='external_mesh' AND state='ready' "
+                "ORDER BY rowid DESC LIMIT 100",{oldest});
+            while(older.next())imports.append(summarize(older));
+            result["older_imports"]=imports;
+        }
+        return result;
     }
     if(method=="artifact_info"||method=="get_preview") {
         only(params,method=="get_preview"?QStringList{"project_id","artifact_id","index"}:QStringList{"project_id","artifact_id"});

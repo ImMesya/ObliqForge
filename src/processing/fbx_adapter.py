@@ -17,6 +17,7 @@ from fbx_textures import invert_green, sample_normals, normal_pixel_contract, pn
 from fbx_viewer import preserve_basis, measure_native_basis, export_float_viewer, POLICY as VIEWER_BASIS_POLICY
 
 BUILD_REGISTRY = Path(__file__).with_name('blender-builds.json')
+ORM_CHANNELS = {'r':'occlusion','g':'roughness','b':'metallic'}
 
 
 def read(path):
@@ -173,7 +174,8 @@ def export_fbx(request, out):
               'automatic_fbx_bindings':['color','normal'],'requires_material_setup':['ao','roughness','metallic'],
               'unreal_normal_import_flip_green':False}
         require(0<=item['roughness']<=1 and 0<=item['metallic']<=1,'FBX_MATERIAL_CONSTANT_RANGE')
-        for kind in ('color','normal','ao'):
+        kinds=('color','normal','ao','orm') if descriptor.get('orm') else ('color','normal','ao')
+        for kind in kinds:
             original=contained(Path(request['source_directory']),descriptor[kind]);relative=f'textures/material_{index:03d}_{kind}{original.suffix.lower()}'
             target=portable/relative;before=digest(original)
             if kind=='color':conversion,color_contract=opaque_color_copy(original,target)
@@ -184,6 +186,11 @@ def export_fbx(request, out):
             item['maps'][kind]={'path':relative,'sha256':digest(target),'source_sha256':before,
                 'color_space':'sRGB' if kind=='color' else 'linear data','byte_reused':conversion is None,'conversion':conversion}
             if kind=='color':item['maps'][kind]['canonical_rgb_pixels']=color_contract
+            if kind=='orm':
+                receipt=previous['bake']['maps']['ao']['orm']
+                require(receipt['sha256']==before and receipt['channels']==ORM_CHANNELS,'FBX_ORM_SOURCE_CHANGED')
+                item['maps'][kind].update(channels=ORM_CHANNELS,srgb=False,unreal_compression='Masks')
+                item['scalar_policy']='roughness and metallic are fallbacks only. Use ORM channels directly.'
             if kind=='normal':
                 canonical_contract=normal_pixel_contract(original,'OpenGL')
                 require(normal_pixel_contract(target,profile['normal_convention'])==canonical_contract,'FBX_NORMAL_CONVERSION_PIXELS')
@@ -204,6 +211,9 @@ def export_fbx(request, out):
     unchanged=surface(obj)
     require(all(np.array_equal(source[key],unchanged[key]) for key in source),'FBX_EXPORT_CHANGED_SOURCE_COPY_ATTRIBUTES')
     direct,raw=raw_fbx(portable/'asset.fbx')
+    if policy['mesh_smooth_type']=='EDGE':
+        require(raw['edge_smoothing'] is not None,'FBX_MISSING_EDGE_SMOOTHING')
+        policy['edge_smoothing']=raw['edge_smoothing']
     attributes,_=compare_attributes(direct_expected,direct,criteria)
     require(raw['settings'].get('UnitScaleFactor')==1.0,'FBX_UNIT_METADATA_CHANGED')
     np.savez_compressed(out/'export-contract.npz',**source_meters)
@@ -232,7 +242,8 @@ def export_fbx(request, out):
         'convert_scene=False (keep RH FBX XYZ; Unreal reflects Y for its LH frame), convert_scene_unit=True,\n'
         'import_uniform_scale=1, import normals and tangents; invert_normal_maps=False and texture.flip_green=False.\n'
         'Disable generated lightmap UVs, generated LODs, Nanite and collision.\n'
-        'AO and the standard roughness0.8/metallic0 require explicit material setup; see materials.json for declared constants.\n'
+        'For materials with an ORM texture, import as Masks with sRGB off. Connect R to Ambient Occlusion,\n'
+        'G to Roughness and B to Metallic. Use the scalar values in materials.json only without ORM.\n'
         'These settings were calibrated on a12-triangle two-material fixture in Unreal5.8.3.\n'
         'That calibration does not qualify native Unreal corner-basis preservation or full material appearance for this asset.\n'
         'Unreal importer qualification is separate. This package contains no automatically executed scripts.\n',encoding='utf-8')
@@ -334,10 +345,18 @@ def import_portable(portable, criteria, expected=None, create_viewer=True):
     require(all(metadata['unit_transform'].get(key)==value for key,value in declared.items()),'FBX_TRANSFORM_METADATA_CHANGED')
     for item in materials:
         for descriptor in item['maps'].values():require(digest(contained(portable,descriptor['path']))==descriptor['sha256'],'FBX_TEXTURE_CHANGED')
+        if 'orm' in item['maps']:
+            orm=item['maps']['orm']
+            require(orm.get('channels')==ORM_CHANNELS and orm.get('srgb') is False
+                    and orm['sha256']==orm['source_sha256'] and orm['byte_reused'],'FBX_ORM_CONTRACT_CHANGED')
         require(item['normal_convention']==profile['normal_convention'],'FBX_MATERIAL_NORMAL_CONVENTION')
         require(normal_pixel_contract(contained(portable,item['maps']['normal']['path']),item['normal_convention'])==
                 item['maps']['normal']['canonical_pixels'],'FBX_NORMAL_CANONICAL_PIXELS_CHANGED')
     raw,raw_report=raw_fbx(portable/'asset.fbx');require(raw_report['settings']['UnitScaleFactor']==1,'FBX_UNIT_METADATA_CHANGED')
+    exporter=metadata.get('exporter',{})
+    if exporter.get('mesh_smooth_type')=='EDGE':
+        require(raw_report['edge_smoothing'] is not None and raw_report['edge_smoothing']==exporter.get('edge_smoothing'),
+                'FBX_EDGE_SMOOTHING_CHANGED')
     rotation=np.asarray(profile['blender_to_output_rotation']);inverse=np.eye(4);inverse[:3,:3]=rotation.T*.01
     raw_reference=transformed(raw,inverse)
     if expected is not None:direct_check,_=compare_attributes(expected,raw_reference,criteria)
@@ -415,6 +434,7 @@ def import_portable(portable, criteria, expected=None, create_viewer=True):
         result['viewer_serialization']=serialization
         display={key:('viewer/'+value if key in ('obj','tangents') else value) for key,value in display.items()}
         display['materials']=[{'name':f'material_{index:03d}',**{kind:entry['maps'][kind]['path'] for kind in ('color','normal','ao')},
+            **({'orm':entry['maps']['orm']['path']} if 'orm' in entry['maps'] else {}),
             'roughness':entry['roughness'],'metallic':entry['metallic'],'normal_convention':'OpenGL','color_interpretation':'captured_appearance'}
             for index,entry in enumerate(viewer_materials)]
         if len(display['materials'])==1:display['material']={key:value for key,value in display['materials'][0].items() if key!='name'}

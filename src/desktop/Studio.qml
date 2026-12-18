@@ -2,6 +2,16 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    function bakeDeviceLabel(policy) {
+        switch (policy) {
+        case "gpu_preferred": return qsTr("Auto (GPU preferred)");
+        case "gpu_required": return qsTr("GPU required");
+        case "cpu_only": return qsTr("CPU only");
+        case "hip_required": return qsTr("AMD · HIP");
+        case "cuda_required": return qsTr("NVIDIA · CUDA");
+        default: return "";
+        }
+    }
     readonly property color app: "#202327"
     readonly property color panel: "#282C31"
     readonly property color viewport: "#191C20"
@@ -80,6 +90,41 @@ QtObject {
         })
     function artifactName(kind) {
         return artifactNames[kind] || kind || qsTr("Result");
+    }
+    function artifactJob(jobs, id) {
+        if (!id)
+            return null;
+        // An automated export and its parent publish the same ID. The newer
+        // export step lacks the user's preset and the source model ID.
+        const matches = job => (job.artifact_id || job.result?.artifact_id) === id;
+        return jobs.find(job => !job.parent_job_id && ["optimize_game_asset", "build_scan_model"].includes(job.type) && matches(job))
+            || jobs.find(matches);
+    }
+    function assetTitle(kind, preset, sourceName) {
+        const label = kind === "master" && sourceName ? qsTr("Imported model") : artifactName(kind);
+        return [label, preset ? profile(preset) : "", sourceName].filter(Boolean).join(" · ");
+    }
+    function fractionPercent(fraction) {
+        return fraction > 0 && fraction < 0.001 ? "<0.1%" : (fraction * 100).toLocaleString(Qt.locale(studioLocalization.language), "f", 1) + "%";
+    }
+    function optimizationMetrics(result) {
+        if (!result)
+            return "";
+        return [result.texture_size ? result.texture_size + " × " + result.texture_size : "", result.bake_device_effective,
+            Number.isFinite(result.uv_coverage_fraction) ? qsTr("UV coverage %1").arg(fractionPercent(result.uv_coverage_fraction)) : ""].filter(Boolean).join(" · ");
+    }
+    function budgetChange(result) {
+        if (!result?.budget_change_reason || !result.initial_triangle_target)
+            return "";
+        const reason = ({
+            GEOMETRY_CHECK: qsTr("surface or topology checks"),
+            TRIANGLE_LIMIT: qsTr("the triangle limit"),
+            UV_INVALID_TANGENT_FRAME: qsTr("an invalid tangent frame"),
+            UV_ZERO_AREA: qsTr("zero-area UV triangles"),
+            UV_OVERLAP: qsTr("overlapping UVs"),
+            UV_ISLAND_PADDING: qsTr("insufficient UV spacing")
+        })[result.budget_change_reason] || result.budget_change_reason;
+        return qsTr("Adjusted the initial target of %1 triangles due to %2.").arg(count(result.initial_triangle_target)).arg(reason);
     }
     function profile(value) {
         return ({

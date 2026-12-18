@@ -3,7 +3,7 @@ import importlib,json, math, shutil, struct
 from pathlib import Path
 import bpy
 import numpy as np
-from mathutils import Vector, Matrix
+from mathutils import Vector, Matrix, Color
 from geometry import active,arrays,require,sha,write,triangulate,stats
 
 def export_gltf_preserving_basis(**arguments):
@@ -65,13 +65,41 @@ def material_inventory(obj):
     require(result,"MATERIALS_MISSING")
     return result
 
+def source_color_input(material):
+    """Blender imports glTF unlit base color on an Emission node."""
+    if not material.use_nodes:
+        return None
+    nodes = material.node_tree.nodes
+    for kind, name in (("BSDF_PRINCIPLED", "Base Color"), ("EMISSION", "Color")):
+        shader = next((node for node in nodes if node.type == kind), None)
+        if shader is not None:
+            return shader.inputs[name]
+    return None
+
+def display_color(material):
+    """Resolve the color input only. Normal, roughness and AO are never albedo."""
+    socket = source_color_input(material)
+    if socket is None:
+        return None, material.diffuse_color[:3]
+    if not socket.is_linked:
+        return None, socket.default_value[:3]
+    factor = (1.0, 1.0, 1.0)
+    # Blender's glTF importer uses an RGBA Multiply for baseColorFactor and
+    # another Multiply for vertex color. OBJ/MTL can represent a constant tint.
+    while socket.is_linked:
+        node = socket.links[0].from_node
+        if node.type == "TEX_IMAGE":
+            return node.image, factor
+        if (node.type != "MIX" or node.data_type != "RGBA" or node.blend_type != "MULTIPLY"
+                or node.inputs[0].is_linked or node.inputs[0].default_value != 1.0):
+            break
+        socket, tint = node.inputs[6], node.inputs[7]
+        if not tint.is_linked:
+            factor = tuple(a*b for a,b in zip(factor, tint.default_value[:3]))
+    return None, material.diffuse_color[:3]
+
 def diffuse_image(material):
-    if not material.use_nodes:return None
-    principled=next((n for n in material.node_tree.nodes if n.type=="BSDF_PRINCIPLED"),None)
-    if principled and principled.inputs["Base Color"].is_linked:
-        n=principled.inputs["Base Color"].links[0].from_node
-        if n.type=="TEX_IMAGE":return n.image
-    return next((n.image for n in material.node_tree.nodes if n.type=="TEX_IMAGE" and n.image),None)
+    return display_color(material)[0]
 
 def color_material(name,color):
     mat=bpy.data.materials.new(name);mat.use_nodes=True
@@ -82,7 +110,39 @@ def color_material(name,color):
     mat.node_tree.links.new(tex.outputs["Color"],bsdf.inputs["Base Color"])
     return mat
 
-def export_obj(obj,out,tangents=False):
+def glb_viewer_basis(obj, document, binary):
+    """Read the baked corner frames from our GLB after checking the actual import order."""
+    from diagnostics import accessor, corner_data, invalid_tangent_corners
+    primitives = [p for mesh in document["meshes"] for p in mesh["primitives"]]
+    require(len(primitives) == 1, "GAME_GLB_PRIMITIVE_LAYOUT")
+    primitive = primitives[0]
+    attrs = primitive["attributes"]
+    indices = accessor(document, binary, primitive["indices"]).reshape(-1)
+    xyz, faces, loops, _, imported_normals, imported_uv, imported_tangents = corner_data(obj, True)
+    require(indices.size == faces.size, "GAME_GLB_CORNER_COUNT")
+
+    def corners(key):
+        values = accessor(document, binary, attrs[key])[indices]
+        if key == "TEXCOORD_0":
+            values[:, 1] = 1 - values[:, 1]
+        else:
+            # Invert the right-handed glTF Y-up rotation. Preserve tangent.w.
+            values[:, [1, 2]] = values[:, [2, 1]]
+            values[:, 1] *= -1
+        return values
+
+    require(np.array_equal(corners("POSITION"), xyz[faces.ravel()]), "GAME_GLB_IMPORT_POSITION_ORDER")
+    require(np.array_equal(corners("TEXCOORD_0"), imported_uv[loops.ravel()]), "GAME_GLB_IMPORT_UV_ORDER")
+    normals, tangents = corners("NORMAL"), corners("TANGENT")
+    require(not invalid_tangent_corners(normals, tangents).any(), "GAME_GLB_INVALID_BASIS")
+    return normals, tangents, {
+        "source": "GLB NORMAL and TANGENT accessors in verified imported position and UV order",
+        "corners": len(indices), "invalid_serialized_corners": 0,
+        "invalid_regenerated_corners": int(invalid_tangent_corners(imported_normals, imported_tangents).sum()),
+    }
+
+
+def export_obj(obj,out,tangents=False,*,viewer_basis=None):
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
     mesh=obj.data;xyz,tri,loops,materials=arrays(obj)
     require(mesh.uv_layers.active is not None,"UV_MISSING_FOR_DISPLAY")
@@ -92,21 +152,28 @@ def export_obj(obj,out,tangents=False):
     slot_names=[];mtl=[]
     for i,slot in enumerate(obj.material_slots):
         mat=slot.material;name=f"material_{i:03d}";slot_names.append(name)
-        image=diffuse_image(mat)
+        image,rgb=display_color(mat)
+        kd="Kd 1 1 1"
         if image is None:
-            rgb=mat.diffuse_color[:3]
-            if mat.use_nodes:
-                principled=next((n for n in mat.node_tree.nodes if n.type=="BSDF_PRINCIPLED"),None)
-                if principled:rgb=principled.inputs["Base Color"].default_value[:3]
-            image=bpy.data.images.new(name+"_constant",width=4,height=4,alpha=False);image.generated_color=(*rgb,1)
+            # Byte-backed generated images take encoded samples. Shader socket
+            # constants are scene-linear, like the input to the Cycles bake.
+            image=bpy.data.images.new(name+"_constant",width=4,height=4,alpha=False)
+            image.colorspace_settings.name="sRGB"
+            image.generated_color=(*Color(rgb).from_scene_linear_to_srgb(),1)
+        else:
+            kd="Kd %.9g %.9g %.9g" % tuple(rgb)
         target=out/f"source_material_{i:03d}.png"
         # Load before changing filepath: newly loaded final maps are lazy in Blender.
         if image.packed_file is None:image.pack()
         image.filepath_raw=str(target);image.file_format="PNG";image.save()
-        mtl.extend([f"newmtl {name}","Ka 0 0 0","Kd 1 1 1","Ks 0 0 0","d 1.000000",f"map_Kd {target.name}",""])
+        mtl.extend([f"newmtl {name}","Ka 0 0 0",kd,"Ks 0 0 0","d 1.000000",f"map_Kd {target.name}",""])
     (out/"model.mtl").write_text("\n".join(mtl),encoding="utf-8")
     ordered=loops.reshape(-1)
     corner_uv=uv[ordered];corner_normals=normals[ordered]
+    if viewer_basis is not None:
+        corner_normals,packed,basis_info=viewer_basis
+        require(tangents and corner_normals.shape==(len(ordered),3) and packed.shape==(len(ordered),4),
+                "INVALID_VIEWER_BASIS_LAYOUT")
     with (out/"model.obj").open("w",encoding="ascii",newline="\n",buffering=1024*1024) as stream:
         stream.write("# ObliqForge source frame, right handed, numeric scale unknown\nmtllib model.mtl\n")
         np.savetxt(stream,xyz,fmt="v %.9g %.9g %.9g")
@@ -119,12 +186,15 @@ def export_obj(obj,out,tangents=False):
             base=index*3+1
             stream.write(f"f {face[0]+1}/{base}/{base} {face[1]+1}/{base+1}/{base+1} {face[2]+1}/{base+2}/{base+2}\n")
     result={"obj":"model.obj","source_frame":"source OBJ numeric coordinates, identity","physical_scale_known":False}
-    if tangents:
+    if tangents and viewer_basis is None:
         mesh.calc_tangents(uvmap=mesh.uv_layers.active.name)
         tangent=np.empty(len(mesh.loops)*3,np.float32);mesh.loops.foreach_get("tangent",tangent)
         signs=np.empty(len(mesh.loops),np.float32);mesh.loops.foreach_get("bitangent_sign",signs)
         packed=np.column_stack((tangent.reshape(-1,3)[ordered],signs[ordered])).astype("<f4")
-        packed.tofile(out/"viewer-tangents.bin")
+    if tangents:
+        if viewer_basis is not None:
+            result["basis"]=basis_info
+        packed.astype("<f4",copy=False).tofile(out/"viewer-tangents.bin")
         result.update(tangents="viewer-tangents.bin",tangent_format="float32le xyzw per OBJ face corner; w=bitangent_sign")
     return result
 
@@ -137,7 +207,7 @@ def save_state(obj,out):
                     if node.image.packed_file is None:node.image.pack()
     bpy.data.libraries.write(str(Path(out)/"state.blend"),{obj},path_remap="RELATIVE_ALL",fake_user=True,compress=True)
 
-def final_material(obj,out,roughness=.8,metallic=0):
+def final_material(obj,out,roughness=.8,metallic=0,*,use_orm=True):
     out=Path(out);mat=bpy.data.materials.new("Captured_appearance");mat.use_nodes=True
     tree=mat.node_tree;bsdf=tree.nodes.get("Principled BSDF")
     bsdf.inputs["Roughness"].default_value=roughness;bsdf.inputs["Metallic"].default_value=metallic
@@ -155,6 +225,9 @@ def final_material(obj,out,roughness=.8,metallic=0):
             group=bpy.data.node_groups.new("glTF Material Output","ShaderNodeTree")
             group.interface.new_socket(name="Occlusion",in_out="INPUT",socket_type="NodeSocketFloat")
             node=tree.nodes.new("ShaderNodeGroup");node.node_tree=group;tree.links.new(tex.outputs["Color"],node.inputs["Occlusion"])
+    if use_orm and (out/"orm.png").is_file():
+        from game_pbr import bind_material
+        bind_material(tree,bsdf,out/"orm.png")
     obj.data.materials.clear();obj.data.materials.append(mat)
     for p in obj.data.polygons:p.material_index=0
     if color_node:tree.nodes.active=color_node

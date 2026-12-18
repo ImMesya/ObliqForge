@@ -249,7 +249,15 @@ ColumnLayout {
             CheckBox { id: normalMap; objectName: "bakeNormal"; text: qsTr("Normal"); checked: true }
             CheckBox { id: aoMap; objectName: "bakeAo"; text: qsTr("AO"); checked: true }
         }
-        StudioCombo { id: device; objectName: "bakeDevice"; Layout.fillWidth: true; model: values; property var values: ["gpu_required","gpu_preferred","cpu_only"]; optionLabel: index => [qsTr("GPU required"), qsTr("GPU preferred"), qsTr("CPU only")][index] || "" }
+        StudioCombo {
+            id: device
+            objectName: "bakeDevice"
+            Layout.fillWidth: true
+            model: values
+            property var values: controller.cyclesHipSupported ? ["gpu_required","gpu_preferred","cpu_only","cuda_required","hip_required"]
+                                                               : ["gpu_required","gpu_preferred","cpu_only"]
+            optionLabel: index => index === 1 ? qsTr("GPU preferred") : Studio.bakeDeviceLabel(values[index])
+        }
         CheckBox { id: fallback; objectName: "allowCpuFallback"; text: qsTr("Allow CPU fallback"); checked: false; enabled: device.currentIndex===1 }
         GridLayout {
             columns: 2; Layout.fillWidth: true

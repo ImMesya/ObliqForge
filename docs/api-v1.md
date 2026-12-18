@@ -43,6 +43,10 @@ $variant = @{
 
 Use `artifact_info` on the successful result to locate the verified files. If the worker cannot meet the explicit limit, read the failed stage and its logs before changing the budget. [MCP optimizer workflow](mcp.md#optimize-a-model).
 
+New `optimize_game_asset` results include `initial_triangle_target`, `actual_triangles`, `texture_size`, `bake_device_effective`, `uv_coverage_fraction`, `subtexel_surface_fraction` and `tangent_guard_used`. Fractions range from 0 to 1. A different target after a retry can include `budget_change_reason`. Use `quality_status` separately from the job state. Check `manifest.quality.normal_fidelity` for the measured angle and threshold. Older jobs can omit these diagnostics.
+
+To populate an import selector, call `list_artifacts` with `include_imports: true`. Merge the page in `artifacts` with `older_imports` by artifact ID. The latter contains up to 100 earlier imports for the project and does not consume the page limit.
+
 ## Methods
 
 Every method has `api_version: 1` in params. Unlisted parameters are rejected. IDs are returned UUIDs. Paths are absolute Windows paths inside configured roots, without reparse points, traversal, ADS or UNC.
@@ -65,7 +69,7 @@ Every method has `api_version: 1` in params. Unlisted parameters are rejected. I
 | job_logs | project_id, job_id, log_id?, offset?, limit? | Available log IDs, bounded UTF-8 text, next_offset and eof |
 | cancel_job | project_id, job_id | Current state; queued cancellation is immediate, running cancellation waits for tree termination |
 | retry_job | project_id, job_id, idempotency_key, resume? | A new job; resume defaults true; false recomputes from scratch |
-| list_artifacts | project_id, limit? | Latest at most 100 rows, with explicit publishing/ready/invalid/abandoned state |
+| list_artifacts | project_id, limit?, include_imports? | Up to 100 recent rows with publication state. If `get_capabilities.optimizer_history` is true, set `include_imports` to true to receive up to 100 earlier ready model imports in a separate `older_imports` array, with the same integrity fields. |
 | artifact_info | project_id, artifact_id | Validated manifest, OBJ path, complete file hashes, provenance and reports |
 | get_preview | project_id, artifact_id, index? | One bounded PNG plus MIME, dimensions and hash; index defaults 0 |
 
@@ -73,7 +77,9 @@ Every method has `api_version: 1` in params. Unlisted parameters are rejected. I
 
 Creating jobs returns after SQLite commit. Idempotency keys are nonempty strings up to 128 characters. They are stored with a normalized signature in the project's requests table (project creation uses the runtime registry). A reused key with another signature fails with -32009. Retry gets its own key and preserves the previous attempt. It is allowed only for a terminal source job.
 
-`import_mesh` snapshots one static FBX or GLB file of at most 512 MiB and supports embedded textures. `optimize_game_asset` accepts `quality`, `balanced` (default), or `game`. Optional `triangle_limit` (500–1,000,000) is a ceiling. Optional `texture_size` accepts 1024, 2048, or 4096; the preset supplies the default. `bake_device` accepts `gpu_preferred` (default), `gpu_required`, or `cpu_only`. Use the optimization job's `result.artifact_id` as the source for subsequent LOD or FBX operations.
+`import_mesh` snapshots one static FBX or GLB file of at most 512 MiB and supports embedded textures. `optimize_game_asset` accepts `quality`, `balanced` (default), or `game`. Optional `triangle_limit` (500–1,000,000) is a ceiling. Optional `texture_size` accepts 1024, 2048, or 4096. The preset supplies the default. Use the optimization job's `result.artifact_id` as the source for subsequent LOD or FBX operations.
+
+Read `get_capabilities.bake_device_policies` to discover the bundled optimizer's supported options. For `bake_device`, `gpu_preferred` (default) tries CUDA, HIP and CPU in order. `gpu_required` accepts CUDA or HIP. `cuda_required` and `hip_required` each select only that backend. `cpu_only` skips GPU selection. Installed hardware is checked at execution. Use the completed job's `bake_device_effective` and map receipts to identify the actual backend. Historical pinned jobs retain their original scripts.
 
 Log offsets count bytes, not characters; a chunk boundary may split UTF-8. Clients should retain next_offset. Events have monotonically increasing SQLite sequence IDs. Use next_cursor as the next after value; reconnect by reading current job status and then remaining events. No event retention is implemented, so `resync_required` is false and `oldest_sequence` is 1. Events are polled, not pushed. Artifact listing is a bounded latest-results view, not an archive pagination API.
 

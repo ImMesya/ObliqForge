@@ -5,6 +5,31 @@
 #include "../src/desktop/portable_cpu.h"
 
 namespace {
+void checkToolSearch(const QString &root) {
+#ifdef Q_OS_WIN
+    const QString suffix = ".exe";
+#else
+    const QString suffix;
+#endif
+    const auto dir = root + "/Local tools";
+    check(QDir().mkpath(dir), "Cannot create isolated tool search folder");
+    for (const QString name : {"blender","colmap","DensifyPointCloud","wrong"}) {
+        QFile file(dir + "/" + name + suffix);
+        check(file.open(QIODevice::WriteOnly | QIODevice::NewOnly), "Cannot prepare tool fixture");
+        file.write("#!/bin/sh\necho executed > \"$0.ran\"\n");
+        file.close();
+#ifndef Q_OS_WIN
+        check(file.setPermissions(file.permissions() | QFile::ExeOwner), "Cannot set test executable bit");
+#endif
+    }
+    const auto found = StudioSetup::findLocalTools({".",dir,dir+"/.",dir,root+"/missing"});
+    check(found.size()==3 && found["blender"].toStringList()==QStringList{dir+"/blender"+suffix}
+          && found.contains("colmap") && found.contains("DensifyPointCloud") && !found.contains("TextureMesh"),
+          "Detection missed a path, accepted an unknown tool, or duplicated a candidate");
+    check(QDir(dir).entryList({"*.ran"}, QDir::Files).isEmpty(), "Discovery executed an untrusted file");
+    check(StudioSetup::findLocalTools({"", ".", "relative", "://invalid"}).isEmpty(),
+          "Automatic lookup must not use relative paths");
+}
 void awaitSetup(StudioSetup &setup) {
     QEventLoop loop;
     QTimer deadline;
@@ -22,6 +47,7 @@ int main(int argc, char **argv) {
         QTemporaryDir temporary;
         check(temporary.isValid(), "Cannot create isolated runtime");
         const auto args = app.arguments();
+        checkToolSearch(temporary.path());
         if (args.size() == 3 && args[1] == "--check-cpu") {
             const auto folder = temporary.path();
             QJsonObject config{{"staging_root", folder}, {"profiles", QJsonObject{}}};
@@ -61,6 +87,18 @@ int main(int argc, char **argv) {
         StudioSetup setup(runtime,true);
         check(setup.showOnLaunch() && !setup.busy() && setup.phase()=="idle", "First launch must be offline and idle");
         check(setup.downloadAvailable()==PortableBlender::supported,"Unexpected platform support");
+        if(args.size()==1 && PortableBlender::supported) {
+            const auto existing = runtime + "/tools/" + PortableBlender::folder;
+            check(QDir().mkpath(existing), "Cannot create isolated tool directory");
+            writeJson(existing + "/blender.exe", {{"fixture","not the portable executable"}});
+            writeJson(blenderPreferencePath(runtime), {{"version",1},{"path",runtime+"/saved/blender.exe"}});
+            const auto previous = blenderSelection(runtime);
+            setup.installBlender(); // The pre-existing directory must be verified locally.
+            awaitSetup(setup);
+            check(setup.phase()=="error" && setup.error().contains("failed verification") &&
+                  blenderSelection(runtime)==previous, "Tampered portable directory replaced the saved selection");
+            check(QFile::remove(blenderPreferencePath(runtime)), "Cannot reset test preference");
+        }
         bool requested=false;
         QObject::connect(&setup,&StudioSetup::workerStartRequested,&app,[&] { requested=true; });
         setup.startWorker();

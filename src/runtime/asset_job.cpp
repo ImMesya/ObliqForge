@@ -13,7 +13,63 @@ QStringList assetOperations() {
     return {"analyze_mesh","prepare_mesh","optimize_mesh","remesh_quad","unwrap_uv","bake_textures","export_asset"};
 }
 bool isAssetOperation(const QString &operation) { return assetOperations().contains(operation); }
+QStringList bakeDevicePolicies() {
+    return {"cpu_only","gpu_required","gpu_preferred","cuda_required","hip_required"};
+}
 namespace {
+void verifyBakeBackend(const QJsonObject &parameters,const QJsonObject &bake,const QString &log) {
+    const auto device=bake["device"].toObject();
+    const auto policy=parameters["device_policy"].toString(),effective=device["effective"].toString();
+    const bool cpu=effective=="CPU",preferred=policy=="gpu_preferred";
+    const bool allowed=cpu?(policy=="cpu_only"||(preferred&&parameters["allow_cpu_fallback"].toBool()))
+        :((effective=="CUDA"||effective=="HIP")&&(preferred||policy=="gpu_required"||policy==effective.toLower()+"_required"));
+    check(allowed&&device["requested"]==policy&&device["fallback"].toBool()==(cpu&&preferred),
+        "BAKE_DEVICE_MISMATCH: reported backend does not satisfy the requested policy");
+    if(!cpu) {
+        const auto devices=device["devices"].toArray();
+        check(!devices.isEmpty()&&device["cpu_devices_enabled"]==false,"BAKE_DEVICE_MISMATCH: GPU isolation");
+        for(const auto &entry:devices)
+            check(entry.toObject()["type"]==effective,"BAKE_DEVICE_MISMATCH: mixed GPU backends");
+    }
+    QSet<QString> fresh;
+    const auto maps=bake["maps"].toObject();
+    for(const QString name:{"mask","color","normal","ao"}) {
+        const auto map=maps[name].toObject();
+        check(map["device"].toObject()["effective"]==effective&&map["key_data"].toObject()["device"]==effective,
+            "BAKE_DEVICE_MISMATCH: "+name);
+        if(!map["reused"].toBool())fresh.insert(name);
+    }
+    if(cpu||fresh.isEmpty())return;
+    // Final previews use the CPU. Only consider the native log through the
+    // last newly baked map, excluding later preview rendering.
+    QFile file(log);
+    check(file.open(QIODevice::ReadOnly),"Cannot verify Cycles bake log");
+    bool native=false;
+    const auto tag="("+effective.toLatin1()+")";
+    const QByteArray marker="OBLIQFORGE_BAKE_COMPLETE ";
+    while(!fresh.isEmpty()&&!file.atEnd()) {
+        const auto line=file.readLine(16384);
+        if(line.contains("Path tracing on")) {
+            native=line.contains(tag)||(effective=="HIP"&&line.contains("(HIPRT)"));
+            check(native&&!line.contains("(CPU)"),"BAKE_DEVICE_MISMATCH: unexpected Cycles device during "+effective+" bake");
+        }
+        const auto pos=line.indexOf(marker);
+        if(pos>=0) {
+            const auto record=QJsonDocument::fromJson(line.mid(pos+marker.size())).object();
+            const auto name=record["map"].toString();
+            const auto hash=maps[name].toObject()["map"].toObject()["sha256"].toString();
+            check(native&&fresh.remove(name)&&record["device"]==effective&&!hash.isEmpty()&&record["sha256"]==hash,
+                "BAKE_DEVICE_EVIDENCE_MISSING: invalid completion record for "+name+" in "+log);
+            if(name=="ao"&&maps[name].toObject().contains("orm")) {
+                const auto packed=maps[name].toObject()["orm"].toObject()["sha256"].toString();
+                check(!packed.isEmpty()&&record["orm_sha256"]==packed,
+                    "BAKE_DEVICE_EVIDENCE_MISSING: missing packed ORM from AO projection");
+            }
+            native=false;
+        }
+    }
+    check(fresh.isEmpty(),"BAKE_DEVICE_EVIDENCE_MISSING: incomplete native "+effective+" bake in "+log);
+}
 quint64 availableMemory() {
 #ifdef Q_OS_WIN
     MEMORYSTATUSEX memory{};
@@ -163,7 +219,7 @@ QJsonObject normalizeAssetParameters(const QString &op,const QJsonObject &p,bool
         }
         sorted.sort();
         return {{"resolution",resolution(p,lodStage)},{"padding_px",number(p,"padding_px",16,0,128,true)},
-            {"maps",QJsonArray::fromStringList(sorted)},{"device_policy",choice(p,"device_policy","gpu_required",{"cpu_only","gpu_required","gpu_preferred"})},
+            {"maps",QJsonArray::fromStringList(sorted)},{"device_policy",choice(p,"device_policy","gpu_required",bakeDevicePolicies())},
             {"allow_cpu_fallback",booleanValue(p,"allow_cpu_fallback",false)},
             {"ray_distance_ratio",number(p,"ray_distance_ratio",.01,0,.25)},
             {"cage_extrusion_ratio",number(p,"cage_extrusion_ratio",.005,0,.1)},
@@ -185,11 +241,12 @@ QJsonObject processingCapabilities() {
         {"quad_symmetry","false: disabled; true: explicit X axis only"},
         {"export_formats",QJsonArray{"glb","obj","both","blend","all"}},
         {"resolutions",QJsonArray{2048,4096,8192}},{"maps",QJsonArray{"color","normal","ao"}},
-        {"device_policies",QJsonArray{"cpu_only","gpu_required","gpu_preferred"}},
+        {"device_policies",QJsonArray::fromStringList(bakeDevicePolicies())},
+        {"cycles_gpu_order",QJsonArray{"CUDA","HIP"}},
         {"uv_profiles",QJsonArray{"legacy-smart66-v1","smart89-concave-v2","angle-seams-v2","smart66-concave-v2","smart66-clearance-v1"}},
         {"uv_clearance_scope","smart66-clearance-v1: existing native LOD triangles, preserved normals; required padding, bake dilation and packing guard are distinct"},
         {"shading_policies",QJsonArray{"preserve","smooth"}},
-        {"gpu_baking_qualification","per-job completed bake and native device log required"},
+        {"gpu_baking_qualification","CUDA/HIP selection depends on the pinned Cycles package. Qualification requires completed maps and a native device log."},
         {"resolution_8192_qualification","separate bounded test required"},
         {"texture_resource_estimates",QJsonArray{textureEstimate(2048),textureEstimate(4096),textureEstimate(8192)}},
         {"coordinate_system","source artifact numeric coordinates; planes use dot(normal,position)>=offset"},
@@ -227,8 +284,15 @@ void performAssetJob(const QString &project,const QJsonObject &job,const QJsonOb
     const bool serialQuadTangents=(manifest["native_topology"].isObject()||manifest["lod_metadata"].isObject()||op=="lod_optimize") &&
         QStringList{"bake_textures","export_asset","lod_optimize"}.contains(op) &&
         binding["quad_tangent_policy"]=="serial-native-mikk-v1";
-    const int nativeTaskThreads=serialQuadTangents?1:6;
-    const QJsonObject executionPolicy{{"quad_tangent_policy",serialQuadTangents?
+    // Parallel native Mikk accumulation can vary between the bake, reload and
+    // FBX export. Keep the exact tangent contract on imported game models too.
+    const auto previous=manifest["parameters"].toObject();
+    const bool serialGameTangents=(op=="unwrap_uv"&&previous["game_tangent_guard"].toBool())
+        ||(op=="bake_textures"&&parameters["game_sparse_transfer"].toBool())
+        ||(op=="export_asset"&&previous["game_sparse_transfer"].toBool());
+    const bool serialTangents=serialQuadTangents||serialGameTangents;
+    const int nativeTaskThreads=serialTangents?1:6;
+    const QJsonObject executionPolicy{{"quad_tangent_policy",serialTangents?
         "serial-native-mikk-v1":"legacy-native-task-policy"},{"native_task_threads",nativeTaskThreads}};
     const QMap<QString,QStringList> allowed{
         {"analyze_mesh",{"master","prepared_mesh","optimized_mesh","quad_mesh","uv_mesh","baked_mesh","asset_export"}},
@@ -265,7 +329,7 @@ void performAssetJob(const QString &project,const QJsonObject &job,const QJsonOb
         {"source_artifact_id",source["artifact_id"]},{"source_manifest_sha256",source["manifest_sha256"]},
         {"high_manifest_sha256",high["manifest_sha256"]},{"scripts",binding["script_sha256"]},
         {"blender_sha256",binding["blender"].toObject()["sha256"]},{"source_attribution",attribution}};
-    if(serialQuadTangents)identity["execution_policy"]=executionPolicy;
+    if(serialTangents)identity["execution_policy"]=executionPolicy;
     if(op=="export_asset")identity["publication_policy"]=publicationPolicy;
     const auto computationKey=jsonHash(identity);
     durableWriteJson(jobDir+"/processing-provenance.json",identity);
@@ -309,14 +373,20 @@ void performAssetJob(const QString &project,const QJsonObject &job,const QJsonOb
             "Insufficient free storage for requested atlas planning reserve");
     }
     save();
-    auto candidates=query(database.db,"SELECT id,data FROM artifacts WHERE state='ready' ORDER BY rowid DESC");
+    // Prefer exact hits. Only consider partial map reuse on the relevant UV
+    // version. Historical receipts may lack that index, so keep their fallback.
+    auto candidates=query(database.db,"SELECT id,data FROM artifacts WHERE state='ready' AND ("
+        "json_extract(data,'$.computation_key')=? OR (? AND json_extract(data,'$.kind')='baked_mesh' "
+        "AND (json_extract(data,'$.uv_artifact_id') IS NULL OR json_extract(data,'$.uv_artifact_id')=?))) "
+        "ORDER BY (json_extract(data,'$.computation_key')=?) DESC,rowid DESC",
+        {computationKey,op=="bake_textures",lineage["uv_artifact_id"].toString(),computationKey});
     QList<QPair<QString,QJsonObject>> candidateRows;
     while(candidates.next())candidateRows.append({candidates.value(0).toString(),objectText(candidates.value(1).toString())});
     candidates.finish();
     QString reuseDirectory;
     for(const auto &candidateRow:candidateRows) {
         const auto entry=candidateRow.second;
-        if(entry["computation_key"]!=computationKey && !(op=="bake_textures"&&entry["kind"]=="baked_mesh"))continue;
+        if(entry["computation_key"]!=computationKey&&!reuseDirectory.isEmpty())break;
         QJsonObject candidate;
         try {candidate=registeredArtifact(project,candidateRow.first);}
         catch(const std::exception &e) {
@@ -397,9 +467,26 @@ void performAssetJob(const QString &project,const QJsonObject &job,const QJsonOb
         }
     };
     try {
+        // Reject unavailable mandatory devices before uncached mesh processing.
+        // The probe never qualifies a bake or affects geometry cache keys.
+        const auto parentId=job["parent_job_id"].toString();
+        if(op=="prepare_mesh"&&!parentId.isEmpty()&&binding["script_sha256"].toObject().contains("cycles_devices.py")) {
+            const auto parent=getJob(database.db,parentId);
+            const auto policy=parent["params"].toObject()["bake_device"].toString();
+            if(parent["type"]=="optimize_game_asset"&&policy.endsWith("_required")) {
+                const auto probe=work+"/device-probe";
+                execute("probe",{{"operation","probe"},{"output_directory",probe},{"params",QJsonObject{{"device_policy",policy}}}});
+                const auto result=readJson(probe+"/result.json");
+                check(result["state"]=="completed"&&result["kind"]=="capability_probe","Invalid Cycles probe result");
+                report["device_probe"]=result["device"];
+                save();
+            }
+        }
         execute(op,request);
         auto result=readJson(output+"/result.json");
         check(result["state"]=="completed"&&result["kind"]==expectedKind(op),"Invalid processing result contract");
+        if(op=="bake_textures"&&binding["script_sha256"].toObject().contains("cycles_devices.py"))
+            verifyBakeBackend(parameters,result["bake"].toObject(),work+"/bake_textures.log");
         if(op=="unwrap_uv"&&lineage.contains("master_artifact_id")&&binding["script_sha256"].toObject().contains("game_uv_check.py")) {
             const auto tangentOutput=work+"/uv-tangents";
             execute("validate_game_uv",{{"source_directory",output},{"output_directory",tangentOutput}},"game_uv_check.py");
@@ -438,14 +525,14 @@ void performAssetJob(const QString &project,const QJsonObject &job,const QJsonOb
             check(!display["obj"].toString().isEmpty(),"Export validator did not provide reimported viewer geometry");
             for(const auto &key:{"obj","tangents"})
                 if(!display[key].toString().isEmpty())display[key]="roundtrip/"+display[key].toString();
-            auto nativeWire=display["native_wire"].toObject();
+            auto nativeWire=display.value("native_wire").toObject();
             if(!nativeWire["path"].toString().isEmpty()) {
                 nativeWire["path"]="roundtrip/"+nativeWire["path"].toString();
                 display["native_wire"]=nativeWire;
             }
             auto material=display["material"].toObject();
-            for(const auto &key:{"color","normal","ao"})
-                if(!material[key].toString().isEmpty())material[key]="roundtrip/"+material[key].toString();
+            for(const auto &key:{"color","normal","ao","orm"})
+                if(!material.value(key).toString().isEmpty())material[key]="roundtrip/"+material[key].toString();
             display["material"]=material;result["display"]=display;
             result["viewer_source"]="separate-process reimport of exported asset";
             // Persist the verified representation and quality for subsequent readers.
@@ -488,6 +575,7 @@ void performAssetJob(const QString &project,const QJsonObject &job,const QJsonOb
             {"manifest_sha256",manifestHash},{"inventory",QJsonObject{{"files",files},{"file_sizes",copyReceipt["file_sizes"]}}},{"kind",kindOut},{"created_utc",nowUtc()},
             {"quality_status",result["quality_status"]},{"actual_triangles",result["statistics"].toObject()["triangles"]},
             {"source_artifact_id",source["artifact_id"]},{"computation_key",computationKey}};
+        if(kindOut=="baked_mesh")publication["uv_artifact_id"]=lineage["uv_artifact_id"];
         if(result["quality"].isObject())publication["quality"]=result["quality"];
         query(database.db,"INSERT INTO artifacts VALUES(?,?,?)",{artifactId,"publishing",jsonText(publication)});
         check(!tree->cancelled(),"Job cancelled");

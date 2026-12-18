@@ -58,7 +58,12 @@ QJsonObject selectedReference(const QJsonObject &config, const QString &path, co
     auto version = qualifiedBuild(hash)["version"].toString();
     if (version.isEmpty() && selection["sha256"] == hash)
         version = selection["blender_version"].toString();
-    if (version.isEmpty()) version = installedVersion(path);
+    // Only an explicit selection may start a previously unknown executable.
+    // Refreshing settings or connecting the worker must stay passive.
+    if (version.isEmpty()) {
+        check(selection.isEmpty(), "Blender at the saved location changed. Select it again in Tools to verify the new build.");
+        version = installedVersion(path);
+    }
     return {{"path",path},{"version",version},{"sha256",hash},{"runtime_dirs",QJsonArray{}}};
 }
 QJsonObject installedFbxModules(const QJsonObject &blender) {
@@ -239,7 +244,7 @@ void saveBlenderSelection(const QJsonObject &config, const QString &runtime, con
 QJsonObject configWithBlenderLocation(const QJsonObject &base, const QString &runtime, const QJsonObject &selection) {
     const auto path = selection["path"].toString();
     if (path.isEmpty()) return base;
-    // A new job pins the current file at the saved location, including after an in-place update.
+    // A new job pins the current file only after its build has been verified.
     const auto hash = sha256(path);
     const auto reference = selectedReference(base,path,hash,selection);
     QJsonObject result = base;

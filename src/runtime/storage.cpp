@@ -184,11 +184,11 @@ QJsonObject inspectArtifactIntegrity(const QString &directory, const QJsonObject
             for(const QString key:{"tangents"})if(!display[key].toString().isEmpty())required<<display[key].toString();
             const auto wire=display["native_wire"].toObject();if(!wire["path"].toString().isEmpty())required<<wire["path"].toString();
             const auto material=display["material"].toObject();
-            for(const QString key:{"color","normal","ao"})if(!material[key].toString().isEmpty())required<<material[key].toString();
+            for(const QString key:{"color","normal","ao","orm"})if(!material[key].toString().isEmpty())required<<material[key].toString();
             const auto kind=manifest["kind"].toString();
             if(kind=="fbx_asset"||kind=="fbx_lod_set") {
                 for(const auto &value:display["materials"].toArray()) {
-                    const auto row=value.toObject();for(const QString key:{"color","normal","ao"})if(row[key].isString())required<<row[key].toString();
+                    const auto row=value.toObject();for(const QString key:{"color","normal","ao","orm"})if(row[key].isString())required<<row[key].toString();
                 }
                 required<<"bundle.zip"<<"SHA256SUMS.json";
                 if(kind=="fbx_asset")required<<"asset.fbx"<<"export.json"<<"materials.json"<<"viewer-manifest.json";

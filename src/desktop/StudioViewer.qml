@@ -22,6 +22,7 @@ Rectangle {
     readonly property int fittedPercent: photo.width > 0 && photo.height > 0
         ? Math.round(100 * photoSurface.Screen.devicePixelRatio * Math.min(photoSurface.width / photo.width, photoSurface.height / photo.height)) : 0
     property alias texturesEnabled: textureToggle.checked
+    property bool userDisplayMode: false
     readonly property var displayViewer: lodView.activeViewer || viewer
     readonly property bool hasModel: displayViewer.parts.length > 0
     readonly property bool photoReady: preview.status === Image.Ready
@@ -33,6 +34,17 @@ Rectangle {
     }
     function showModel() {
         mode = 0;
+    }
+    function chooseDisplay(color, lighting) {
+        userDisplayMode = true;
+        textureToggle.checked = color;
+        materialToggle.checked = lighting;
+    }
+    function defaultDisplay(imported) {
+        if (!userDisplayMode && !lodView.hasSet) {
+            textureToggle.checked = true;
+            materialToggle.checked = imported;
+        }
     }
     function showUv() {
         if (hasModel)
@@ -115,11 +127,37 @@ Rectangle {
                     id: displayMenu
                     objectName: "studioDisplayMenu"
                     StudioMenuItem {
+                        objectName: "solidMode"
+                        text: qsTr("Solid")
+                        checkable: true
+                        checked: !textureToggle.checked && !materialToggle.checked
+                        enabled: !checked
+                        onTriggered: panel.chooseDisplay(false, false)
+                    }
+                    StudioMenuItem {
+                        text: qsTr("Base color")
+                        checkable: true
+                        checked: textureToggle.checked && !materialToggle.checked
+                        enabled: !checked
+                        onTriggered: panel.chooseDisplay(true, false)
+                    }
+                    StudioMenuItem {
+                        id: materialToggle
+                        objectName: "materialToggle"
+                        text: panel.displayViewer.hasFinalMaterial ? qsTr("Final material") : qsTr("Lit texture")
+                        checkable: true
+                        enabled: panel.hasModel
+                        onTriggered: panel.chooseDisplay(true, true)
+                    }
+                    MenuSeparator {}
+                    StudioMenuItem {
                         id: textureToggle
                         objectName: "textureToggle"
                         text: qsTr("Captured color")
+                        visible: materialToggle.checked
                         checkable: true
                         checked: true
+                        onTriggered: panel.userDisplayMode = true
                     }
                     StudioMenuItem {
                         id: wireToggle
@@ -136,14 +174,6 @@ Rectangle {
                     }
                     MenuSeparator {}
                     StudioMenuItem {
-                        id: materialToggle
-                        objectName: "materialToggle"
-                        text: panel.displayViewer.hasFinalMaterial ? qsTr("Final material") : qsTr("Lit texture")
-                        checkable: true
-                        enabled: panel.hasModel
-                        onTriggered: if (checked) textureToggle.checked = true
-                    }
-                    StudioMenuItem {
                         id: normalToggle
                         objectName: "normalToggle"
                         text: qsTr("Normal")
@@ -151,7 +181,7 @@ Rectangle {
                         checked: true
                         enabled: panel.displayViewer.hasNormalMap
                         visible: enabled
-                        onTriggered: if (checked) materialToggle.checked = true
+                        onTriggered: if (checked) panel.chooseDisplay(textureToggle.checked, true)
                     }
                     StudioMenuItem {
                         id: aoToggle
@@ -161,7 +191,7 @@ Rectangle {
                         checked: true
                         enabled: panel.displayViewer.hasAoMap
                         visible: enabled
-                        onTriggered: if (checked) materialToggle.checked = true
+                        onTriggered: if (checked) panel.chooseDisplay(textureToggle.checked, true)
                     }
                     StudioMenuItem {
                         id: nativeWireToggle
@@ -207,6 +237,7 @@ Rectangle {
             Connections {
                 target: controller
                 function onProjectChanged() {
+                    panel.userDisplayMode = false;
                     materialToggle.checked = false;
                     panel.showModel();
                 }
@@ -402,8 +433,12 @@ Rectangle {
                                     occlusionMap: materialToggle.checked && aoToggle.checked && modelData.aoData ? aoAtlas : null
                                     occlusionChannel: Material.R
                                     cullMode: Material.NoCulling
-                                    roughness: materialToggle.checked ? modelData.roughness : 1
-                                    metalness: materialToggle.checked ? modelData.metallic : 0
+                                    roughness: materialToggle.checked && !modelData.packedOrm ? modelData.roughness : 1
+                                    metalness: materialToggle.checked ? (modelData.packedOrm ? 1 : modelData.metallic) : 0
+                                    roughnessMap: materialToggle.checked && modelData.packedOrm ? aoAtlas : null
+                                    roughnessChannel: Material.G
+                                    metalnessMap: materialToggle.checked && modelData.packedOrm ? aoAtlas : null
+                                    metalnessChannel: Material.B
                                     specularAmount: materialToggle.checked ? 0.5 : 0
                                 }
                                 Texture {

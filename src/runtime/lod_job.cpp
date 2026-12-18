@@ -55,6 +55,10 @@ QJsonObject levelRecord(const QString &bundle,int index,const QJsonObject &descr
     if(hasNativeWire) {copyPublic(sourceRoot,wirePath,folder+"/native-edges.bin");wire["path"]="native-edges.bin";display["native_wire"]=wire;}
     else display.remove("native_wire");
     auto material=display["material"].toObject();for(const QString name:{"color","normal","ao"})material[name]=name+".png";
+    if(material.contains("orm")) {
+        copyPublic(sourceRoot,material["orm"].toString(),folder+"/orm.png");
+        material["orm"]="orm.png";
+    }
     display["material"]=material;
     QJsonObject validation{{"status","passed"},{"scope","Generated portable descriptor of a verified separately reimported export; not an original publication receipt"}};
     const auto originalValidation=manifest["validation"].toObject();
@@ -71,7 +75,7 @@ QJsonObject levelRecord(const QString &bundle,int index,const QJsonObject &descr
     for(auto i=inventory.begin();i!=inventory.end();++i)files.append(QJsonObject{{"path",prefix+"/"+i.key()},{"sha256",i.value()},{"bytes",QFileInfo(folder+"/"+i.key()).size()}});
     for(const QString name:{"obj","tangents"})if(display[name].isString())display[name]=prefix+"/"+display[name].toString();
     if(hasNativeWire){wire["path"]=prefix+"/native-edges.bin";display["native_wire"]=wire;}
-    for(const QString name:{"color","normal","ao"})material[name]=prefix+"/"+material[name].toString();display["material"]=material;
+    for(const QString name:{"color","normal","ao","orm"})if(material.contains(name))material[name]=prefix+"/"+material[name].toString();display["material"]=material;
     const auto direct=manifest["representations"].toObject()["direct_glb"].toObject();
     const auto renderVertices=direct["render_vertices"].toInt(direct["vertices"].toInt(stats["vertices"].toInt()));
     return {{"index",index},{"requested_triangles",requested},{"actual_triangles",stats["triangles"]},

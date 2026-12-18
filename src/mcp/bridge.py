@@ -79,6 +79,7 @@ MASK_EDIT = {"oneOf": [
                    "mode": {"enum": ["exclude", "restore"]},
                    "points": {"type": "array", "minItems": 3, "maxItems": 4096, "items": MASK_POINT}})]}
 SHADING_POLICY = {"type": "string", "enum": ["preserve", "smooth"], "default": "preserve"}
+BAKE_DEVICE_POLICIES = ["cpu_only", "gpu_required", "gpu_preferred", "cuda_required", "hip_required"]
 PROCESSING_PARAMETERS = {
     "analyze_mesh": object_schema({"recipe": RECIPE}, []),
     "prepare_mesh": object_schema({"recipe": RECIPE}),
@@ -95,7 +96,7 @@ PROCESSING_PARAMETERS = {
     "bake_textures": object_schema({
         "resolution": RESOLUTION, "padding_px": {"type": "integer", "minimum": 0, "maximum": 128},
         "maps": {"type": "array", "items": {"type": "string", "enum": ["color", "normal", "ao"]}, "minItems": 1, "maxItems": 3, "uniqueItems": True},
-        "device_policy": {"type": "string", "enum": ["cpu_only", "gpu_required", "gpu_preferred"]},
+        "device_policy": {"type": "string", "enum": BAKE_DEVICE_POLICIES},
         "allow_cpu_fallback": {"type": "boolean"},
         "ray_distance_ratio": {"type": "number", "minimum": 0, "maximum": 0.25},
         "cage_extrusion_ratio": {"type": "number", "minimum": 0, "maximum": 0.1},
@@ -114,7 +115,7 @@ PROCESSING_DESCRIPTIONS = {
     "optimize_mesh": "Queue an independent triangle-budget derivative of a prepared high-poly. Every budget must use that prepared source, not another optimized variant. Actual count, shape error and quality status are reported; no exact count guarantee.",
     "remesh_quad": "Queue real native CPU QuadriFlow from a prepared high-poly, producing a new editable quad-dominant mesh and independently measured render surface. target_faces is approximate native face count, not triangle budget. Preserve boundaries by default, optional sharp preservation, symmetry false by default (true explicitly X axis), new mesh smooth/flat shading. Input high-poly and earlier variants are immutable. Returns job_id; worker survives client disconnect. Inspect actual quads/triangles/ngons, shape/topology limitations and device evidence. Does not promise animation edge flow, exact count or physical accuracy.",
     "unwrap_uv": "Queue a new versioned UV derivative of optimized triangular or native quad geometry. uv_profile defaults to legacy-smart66-v1; newer profiles must be explicitly selected. shading_policy defaults to preserve for UV-only comparisons; smooth creates a separate low-poly shading branch, invalidating tangents and normal bake without smoothing the source high-poly. Select lineage.quad_artifact_id for quads or lineage.optimized_artifact_id for triangles to repack without remeshing. No reconstruction or decimation. 8K is unqualified and never silently reduced. Inspect structured quality limitations and editable/render representation counts via artifact_info.",
-    "bake_textures": "Queue captured appearance color, OpenGL tangent normal and/or separate AO from prepared high-poly onto UV/baked source. GPU-required fails without actual GPU execution; preferred CPU fallback requires explicit allow_cpu_fallback. No AI. Returns job_id; worker survives client disconnect.",
+    "bake_textures": "Queue color, OpenGL tangent normal and/or AO from prepared high-poly. GPU choice tries CUDA then HIP. cuda_required and hip_required pin one backend. Only gpu_preferred with allow_cpu_fallback permits CPU fallback. Inspect map reuse and device evidence in the job report.",
     "export_asset": "Queue GLB/OBJ/both/BLEND/all export from baked source with explicit arbitrary-scale acceptance and neutral roughness/metallic. For quad assets, all produces editable Quad OBJ and portable packed BLEND plus fixed-triangulation runtime GLB; GLB does not contain native quad topology. Worker validates independent reimport before ready. No arbitrary BLEND import is exposed. Returns paths/metadata, never model or texture bytes.",
 }
 
@@ -193,9 +194,9 @@ TOOLS = [
          {**PROJECT, "paths": {"type": "array", "items": PATH, "minItems": 1, "maxItems": 256}, "idempotency_key": KEY}, write=True),
     tool("import_mesh", "Snapshot and import a static self-contained FBX or GLB from an allowed local path. Embedded textures are supported. Returns a job ID; use its completed artifact as the optimization source.",
          {**PROJECT, "path": PATH, "idempotency_key": KEY}, write=True),
-    tool("optimize_game_asset", "Prepare an imported static mesh, reduce it with a preset, create UVs, bake source color, normal and AO, and publish independently reimported GLB and OBJ. Poll job_status for quality limits and the export artifact ID.",
+    tool("optimize_game_asset", "Optimize an imported static mesh, create UVs, bake color, normal and AO, and verify GLB and OBJ by reimport. gpu_preferred tries CUDA, HIP, then CPU. gpu_required excludes CPU. cuda_required and hip_required pin one backend. Poll job_status for quality limits and the artifact ID.",
          {**PROJECT, **MESH_OPTIONS, "source_artifact_id": ID, "idempotency_key": KEY,
-          "bake_device": {"enum": ["gpu_preferred", "gpu_required", "cpu_only"]}},
+          "bake_device": {"enum": BAKE_DEVICE_POLICIES}},
          ["project_id", "source_artifact_id", "idempotency_key"], write=True),
     tool("plan_pipeline", "Read the fixed-profile reconstruction plan, ROI policy, mask binding, affected stages and stage-specific support without computation. For a masks-v1 profile, provide a pinned mask_set or explicitly mask_mode=unmasked; old profiles reject mask fields. Timing/VRAM remain unknown unless measured. Capability is not proof of feature/dense/texturing execution.", PIPELINE, ["project_id", "profile", "fixture"]),
     tool("reconstruct", "Queue the real photograph-to-textured-master pipeline. Returns job_id immediately; the worker continues after this client closes. Reuse idempotency_key on reconnect.",
@@ -238,8 +239,9 @@ TOOLS = [
          JOB, write=True, destructive=True),
     tool("retry_job", "Retry an interrupted/failed job from verified completed stages; invalid checkpoints rerun. Creates a new job and preserves earlier attempts.",
          {**JOB, "resume": {"type": "boolean", "const": True}, "idempotency_key": KEY}, write=True),
-    tool("list_artifacts", "List recent immutable artifact metadata and publication state for a project; no model/photo payloads.",
-         {**PROJECT, "limit": {"type": "integer", "minimum": 1, "maximum": 100}}, ["project_id"]),
+    tool("list_artifacts", "List recent artifact metadata. Set include_imports to also find earlier imported source models in older_imports.",
+         {**PROJECT, "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+          "include_imports": {"type": "boolean"}}, ["project_id"]),
     tool("verify_artifact", "Queue a full current integrity check anchored to the original publication receipt. Returns job_id; inspect job_status.result.integrity state, effective_usability, timestamp and per-file hashes. Records a separate integrity event without rewriting historical job or quality status. Does not repair files or run photogrammetry/remesh/bake.",
          {**PROJECT, "artifact_id": ID, "idempotency_key": KEY}, write=True),
     tool("artifact_info", "Read artifact statistics, hashes, provenance and validation metadata. Does not return model or texture bytes.", {**PROJECT, "artifact_id": ID}),

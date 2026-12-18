@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(ObliqForge VERSION 0.4.1 LANGUAGES CXX)
+project(ObliqForge VERSION 0.5.0 LANGUAGES CXX)
 if(WIN32)
     enable_language(RC)
 endif()
@@ -96,9 +96,10 @@ if(OBLIQ_BUILD_RUNTIME)
         install(DIRECTORY src/processing/ DESTINATION processing FILES_MATCHING PATTERN "*.py" PATTERN "*.json"
             PATTERN "__pycache__" EXCLUDE)
         install(FILES tests/e2e/check_master.py dependencies/fixture-buddha.json DESTINATION .)
+        install(FILES scripts/unreal_game_asset.py DESTINATION scripts)
         install(FILES README.md LICENSE THIRD_PARTY_NOTICES.md docs/releases.md docs/desktop-studio.md DESTINATION .)
         install(FILES docs/api-v1.md docs/desktop-studio.md docs/first-game-asset.md docs/optimize-game-model.md
-            docs/mcp.md docs/photo-masks.md docs/photo-reconstruction.md docs/releases.md DESTINATION docs)
+            docs/mcp.md docs/optimizer-checks.md docs/photo-masks.md docs/photo-reconstruction.md docs/releases.md DESTINATION docs)
         install(FILES docs/screenshots/optimizer-workbench.png docs/screenshots/studio-lod0-textured.png docs/screenshots/studio-lod2-wireframe.png
             DESTINATION docs/screenshots)
         install(FILES dependencies/openmvs/README.md DESTINATION dependencies/openmvs)

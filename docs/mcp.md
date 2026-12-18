@@ -16,6 +16,7 @@ Start the worker using a configured runtime. In your MCP client, set the stdio c
 
 - Start with `get_capabilities` to see available operations and the worker's configuration.
 - Call `import_mesh` with a local static FBX or GLB, then use the completed `artifact_id` as `source_artifact_id` in `optimize_game_asset`. Use `job_status` to find the independently checked GLB/OBJ and its quality results.
+- To find an older imported model, check `get_capabilities.optimizer_history`, then request `list_artifacts` with `include_imports: true`. Look in both `artifacts` and `older_imports`. Skip entries with `effective_usability: false`.
 - Use `verify_artifact` before reusing an existing result. For FBX, use `list_export_profiles` and `plan_export` to check the source, units, axes, and profile before submitting.
 - Reconnect and poll the same `job_id` after a disconnect. If you lost the response to a submission, retry with the same `idempotency_key` and parameters. Use `cancel_job` to stop a job.
 

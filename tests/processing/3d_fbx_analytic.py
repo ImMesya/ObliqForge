@@ -54,6 +54,7 @@ def build_fixture(directory,rgba=False,coverage_alpha=False):
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--processing',type=Path,required=True);parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:]);sys.path.insert(0,str(args.processing))
+    args.output = args.output.resolve()
     from fbx_profiles import resolve,digest,CRITERIA_PATH,require
     from fbx_io import surface,transformed,statistics,export_native,raw_fbx,compare_attributes
     args.output.mkdir(parents=True,exist_ok=False);started=time.monotonic();cases=[]
@@ -69,6 +70,13 @@ def main():
             xyz=source['vertices']*meters;obj.data.vertices.foreach_set('co',xyz.astype(np.float32).ravel());obj.data.update()
             export=export_native(obj,directory/'asset.fbx',profile,module_sha)
             direct,raw=raw_fbx(directory/'asset.fbx')
+            if profile_id == 'fbx-unreal-static-v1':
+                flags = raw['edge_smoothing']
+                require(export['mesh_smooth_type']=='EDGE' and flags and flags['edges']==len(obj.data.edges)
+                        and 0 < flags['smooth'] < flags['edges'], 'FBX_ANALYTIC_EDGE_SMOOTHING')
+            else:
+                require(export['mesh_smooth_type']=='OFF' and raw['edge_smoothing'] is None,
+                        'FBX_ANALYTIC_INTERCHANGE_CHANGED')
             expected=transformed(source,np.array(transform['source_to_output_row_major']))
             attributes,_=compare_attributes(expected,direct,criteria)
             expected_dimensions=np.array([2,4,3] if index==0 else [3,2,4])*meters*100
